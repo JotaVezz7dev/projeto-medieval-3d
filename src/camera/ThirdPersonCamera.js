@@ -29,13 +29,22 @@ export class ThirdPersonCamera {
     this._initialized = false;
   }
 
-  snapToTarget(targetPosition) {
+  snapToTarget(targetPosition, getGroundHeight = null) {
     this.currentPivot.copy(targetPosition).add(this.pivotOffset);
     this._computeRayDirection(this._rayDir);
     this.currentDistance = this.baseDistance;
     this.currentCameraPos
       .copy(this.currentPivot)
       .addScaledVector(this._rayDir, this.currentDistance);
+    if (getGroundHeight) {
+      const minY = Math.max(
+        getGroundHeight(this.currentCameraPos.x, this.currentCameraPos.z) + 0.42,
+        0.35
+      );
+      if (this.currentCameraPos.y < minY) {
+        this.currentCameraPos.y = minY;
+      }
+    }
     this.camera.position.copy(this.currentCameraPos);
     this._lookTarget.copy(this.currentPivot);
     this._lookTarget.y += 0.1;
@@ -43,9 +52,9 @@ export class ThirdPersonCamera {
     this._initialized = true;
   }
 
-  update(targetPosition, mouseDelta, colliders, delta) {
+  update(targetPosition, mouseDelta, colliders, delta, getGroundHeight = null) {
     if (!this._initialized) {
-      this.snapToTarget(targetPosition);
+      this.snapToTarget(targetPosition, getGroundHeight);
     }
 
     // Rotação orbital controlada pelo mouse via Pointer Lock
@@ -67,8 +76,14 @@ export class ThirdPersonCamera {
       idealDist = THREE.MathUtils.lerp(this.baseDistance, 3.6, t);
     }
 
-    // Ajuste automático de distância contra o solo e obstáculos sólidos da arena
-    const safeDist = this._computeSafeDistance(this.currentPivot, this._rayDir, idealDist, colliders);
+    // Ajuste automático de distância contra o terreno contínuo e obstáculos sólidos
+    const safeDist = this._computeSafeDistance(
+      this.currentPivot,
+      this._rayDir,
+      idealDist,
+      colliders,
+      getGroundHeight
+    );
     const distSpeed = safeDist < this.currentDistance ? 24.0 : 7.5;
     const distAlpha = 1 - Math.exp(-distSpeed * delta);
     this.currentDistance = THREE.MathUtils.lerp(this.currentDistance, safeDist, distAlpha);
@@ -77,9 +92,12 @@ export class ThirdPersonCamera {
       .copy(this.currentPivot)
       .addScaledVector(this._rayDir, this.currentDistance);
 
-    // Garantia final para a lente nunca cruzar o plano do chão
-    if (this._desiredCameraPos.y < 0.35) {
-      this._desiredCameraPos.y = 0.35;
+    // Garantia final para a lente nunca atravessar o relevo ou afundar sob a água
+    const floorAtCam = getGroundHeight
+      ? Math.max(getGroundHeight(this._desiredCameraPos.x, this._desiredCameraPos.z) + 0.42, 0.35)
+      : 0.35;
+    if (this._desiredCameraPos.y < floorAtCam) {
+      this._desiredCameraPos.y = floorAtCam;
     }
 
     const posAlpha = 1 - Math.exp(-this.positionSmoothSpeed * delta);
@@ -101,13 +119,25 @@ export class ThirdPersonCamera {
     out.normalize();
   }
 
-  _computeSafeDistance(origin, dir, maxDist, colliders) {
+  _computeSafeDistance(origin, dir, maxDist, colliders, getGroundHeight) {
     let bestDist = maxDist;
-    const minGroundHeight = 0.36;
 
-    // Limita distância pelo plano do chão
-    if (dir.y < -1e-4) {
-      const groundHitDist = (minGroundHeight - origin.y) / dir.y;
+    if (getGroundHeight) {
+      // Amostragem leve ao longo do raio para evitar que colinas encubram a lente
+      const samples = 6;
+      for (let s = 1; s <= samples; s++) {
+        const dist = (bestDist * s) / samples;
+        const sx = origin.x + dir.x * dist;
+        const sy = origin.y + dir.y * dist;
+        const sz = origin.z + dir.z * dist;
+        const minCamY = Math.max(getGroundHeight(sx, sz) + 0.42, 0.35);
+        if (sy < minCamY) {
+          bestDist = Math.max(this.minDistance, dist - 0.35);
+          break;
+        }
+      }
+    } else if (dir.y < -1e-4) {
+      const groundHitDist = (0.36 - origin.y) / dir.y;
       if (groundHitDist > 0 && groundHitDist < bestDist) {
         bestDist = groundHitDist;
       }

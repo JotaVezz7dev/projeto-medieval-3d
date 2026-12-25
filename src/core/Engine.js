@@ -5,11 +5,8 @@ export class Engine {
     this.container = container;
 
     this.scene = new THREE.Scene();
-    this.skyHorizonColor = new THREE.Color(0x94d2f6);
-    this.skyZenithColor = new THREE.Color(0x3b88cc);
-
-    this.scene.background = this.skyHorizonColor;
-    this.scene.fog = new THREE.Fog(0x94d2f6, 46, 148);
+    this.scene.background = new THREE.Color(0x9ad3f5);
+    this.scene.fog = new THREE.Fog(0x9ad3f5, 48, 158);
 
     this.camera = new THREE.PerspectiveCamera(
       55,
@@ -22,19 +19,18 @@ export class Engine {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.04;
     this.renderer.shadowMap.enabled = true;
-    // Em Three.js r186+, PCFShadowMap + shadow.radius substitui PCFSoftShadowMap para sombras suaves sem warning
+    // Em Three.js r186+, PCFShadowMap + shadow.radius produz sombras suaves sem warnings
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.container.appendChild(this.renderer.domElement);
 
-    this._sunOffset = new THREE.Vector3(44, 66, 34);
-    this._setupSkyDome();
+    this._defaultLightDir = new THREE.Vector3(0.4, 0.85, 0.35).normalize();
     this._setupLights();
 
     this._onResize = this._onResize.bind(this);
@@ -45,90 +41,50 @@ export class Engine {
     return this.renderer.domElement;
   }
 
-  _setupSkyDome() {
-    // Domo procedural sem texturas externas que funde o horizonte com o fog
-    const skyGeo = new THREE.SphereGeometry(210, 24, 16);
-    const pos = skyGeo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const tempColor = new THREE.Color();
-
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      const t = Math.max(0, Math.min(1, y / 150));
-      tempColor.copy(this.skyHorizonColor).lerp(this.skyZenithColor, Math.pow(t, 0.72));
-      colors[i * 3] = tempColor.r;
-      colors[i * 3 + 1] = tempColor.g;
-      colors[i * 3 + 2] = tempColor.b;
-    }
-
-    skyGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const skyMat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      side: THREE.BackSide,
-      fog: false,
-      depthWrite: false,
-    });
-
-    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
-    this.scene.add(this.skyDome);
-
-    // Disco solar estilizado alinhado com a luz direcional
-    const sunDiscGeo = new THREE.CircleGeometry(11, 20);
-    const sunDiscMat = new THREE.MeshBasicMaterial({
-      color: 0xfff6d6,
-      fog: false,
-    });
-    this.sunDisc = new THREE.Mesh(sunDiscGeo, sunDiscMat);
-    this.sunDisc.position.copy(this._sunOffset).normalize().multiplyScalar(195);
-    this.sunDisc.lookAt(0, 0, 0);
-    this.scene.add(this.sunDisc);
-  }
-
   _setupLights() {
-    this.hemiLight = new THREE.HemisphereLight(0xa3dcff, 0x5c7d41, 1.25);
+    this.hemiLight = new THREE.HemisphereLight(0xa6dcff, 0x5d7e42, 1.2);
     this.hemiLight.position.set(0, 50, 0);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff0c8, 2.55);
-    this.sunLight.position.copy(this._sunOffset);
+    this.sunLight = new THREE.DirectionalLight(0xfff0cc, 2.35);
+    this.sunLight.position.copy(this._defaultLightDir).multiplyScalar(68);
     this.sunLight.castShadow = true;
 
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 175;
+    // Mapa 1024x1024 com frustum compacto em torno do jogador para manter 60 FPS estáveis
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 4;
+    this.sunLight.shadow.camera.far = 165;
 
-    const frustum = 52;
+    const frustum = 42;
     this.sunLight.shadow.camera.left = -frustum;
     this.sunLight.shadow.camera.right = frustum;
     this.sunLight.shadow.camera.top = frustum;
     this.sunLight.shadow.camera.bottom = -frustum;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.025;
-    this.sunLight.shadow.radius = 2.5;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.radius = 2;
 
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
   }
 
-  updateFocusTarget(targetPosition) {
-    // Quantiza o alvo da sombra em passos de 2m para evitar cintilação nos texels
+  updateShadowTarget(targetPosition, lightDirection = this._defaultLightDir) {
+    // Quantiza X, Y e Z em passos de 2m para evitar cintilação nos texels de sombra
     const snappedX = Math.round(targetPosition.x * 0.5) * 2;
+    const snappedY = Math.round(targetPosition.y * 0.5) * 2;
     const snappedZ = Math.round(targetPosition.z * 0.5) * 2;
 
-    this.sunLight.target.position.set(snappedX, 0, snappedZ);
+    this.sunLight.target.position.set(snappedX, snappedY, snappedZ);
     this.sunLight.position.set(
-      snappedX + this._sunOffset.x,
-      this._sunOffset.y,
-      snappedZ + this._sunOffset.z
+      snappedX + lightDirection.x * 68,
+      snappedY + lightDirection.y * 68,
+      snappedZ + lightDirection.z * 68
     );
+    this.sunLight.target.updateMatrixWorld();
+  }
 
-    this.skyDome.position.set(targetPosition.x, 0, targetPosition.z);
-    this.sunDisc.position
-      .copy(this._sunOffset)
-      .normalize()
-      .multiplyScalar(195)
-      .add(this.skyDome.position);
-    this.sunDisc.lookAt(this.skyDome.position);
+  updateFocusTarget(targetPosition, lightDirection) {
+    this.updateShadowTarget(targetPosition, lightDirection);
   }
 
   _onResize() {
@@ -138,7 +94,7 @@ export class Engine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(width, height);
   }
 

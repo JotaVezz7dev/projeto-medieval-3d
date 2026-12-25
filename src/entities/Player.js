@@ -9,6 +9,9 @@ export class Player {
     this.radius = 0.42;
     this.height = 1.82;
     this.isGrounded = true;
+    this.inWater = false;
+    this.isSwimming = false;
+    this.waterDepth = 0;
 
     // Parâmetros de movimentação
     this.walkSpeed = 6.2;
@@ -234,13 +237,12 @@ export class Player {
       }
     }
 
-    // Controle de corrida e consumo/regeneração de estamina
-    this._updateStamina(delta, hasMoveInput && input.isSprintHeld());
+    // Controle de corrida e consumo/regeneração de estamina (sem correr nadando)
+    this._updateStamina(delta, hasMoveInput && !this.isSwimming && input.isSprintHeld());
 
+    const waterSpeedMult = this.isSwimming ? 0.65 : this.inWater ? 0.78 : 1.0;
     const targetSpeed = hasMoveInput
-      ? this.isSprinting
-        ? this.sprintSpeed
-        : this.walkSpeed
+      ? (this.isSprinting ? this.sprintSpeed : this.walkSpeed) * waterSpeedMult
       : 0;
 
     const desiredVx = this._moveDir.x * targetSpeed;
@@ -269,8 +271,8 @@ export class Player {
       this._jumpBufferTimer = Math.max(0, this._jumpBufferTimer - delta);
     }
 
-    if (this._jumpBufferTimer > 0 && this._coyoteTimer > 0) {
-      this.velocity.y = this.jumpForce;
+    if (this._jumpBufferTimer > 0 && (this._coyoteTimer > 0 || this.isSwimming)) {
+      this.velocity.y = this.isSwimming ? this.jumpForce * 0.72 : this.jumpForce;
       this.isGrounded = false;
       this._coyoteTimer = 0;
       this._jumpBufferTimer = 0;
@@ -344,7 +346,20 @@ export class Player {
     let targetTorsoLean = 0;
     let targetTorsoTwist = 0;
 
-    if (!this.isGrounded) {
+    if (this.isSwimming) {
+      // Animação suave de nado na superfície
+      const paddleRate = horizSpeed > 0.35 ? 6.8 : 2.2;
+      this._animPhase += delta * paddleRate;
+      const wave = Math.sin(this._animPhase);
+      targetLeftLegX = wave * 0.38;
+      targetRightLegX = -wave * 0.38;
+      targetLeftArmX = -0.85 + Math.cos(this._animPhase) * 0.45;
+      targetRightArmX = -0.85 - Math.cos(this._animPhase) * 0.45;
+      targetLeftArmZ = 0.45;
+      targetRightArmZ = -0.45;
+      targetRigBob = Math.sin(this._idleTime * 2.6) * 0.04;
+      targetTorsoLean = horizSpeed > 0.35 ? 0.28 : 0.08;
+    } else if (!this.isGrounded) {
       // Pose aérea de salto / queda
       targetLeftLegX = -0.52;
       targetRightLegX = 0.38;

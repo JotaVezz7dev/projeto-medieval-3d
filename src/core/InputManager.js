@@ -7,6 +7,7 @@ export class InputManager {
     this._mouseDeltaX = 0;
     this._mouseDeltaY = 0;
     this._jumpQueued = false;
+    this._advanceTimeQueued = false;
     this._lockListeners = [];
 
     this._bindEvents();
@@ -27,6 +28,10 @@ export class InputManager {
 
       if (event.code === 'Space' && !event.repeat && this.isLocked) {
         this._jumpQueued = true;
+      }
+
+      if (event.code === 'KeyT' && !event.repeat && this.isLocked) {
+        this._advanceTimeQueued = true;
       }
 
       this.keys.add(event.code);
@@ -69,6 +74,7 @@ export class InputManager {
     this._mouseDeltaX = 0;
     this._mouseDeltaY = 0;
     this._jumpQueued = false;
+    this._advanceTimeQueued = false;
   }
 
   onLockChange(callback) {
@@ -117,6 +123,17 @@ export class InputManager {
 
     const pressed = this._jumpQueued;
     this._jumpQueued = false;
+    return pressed;
+  }
+
+  consumeAdvanceTimePress() {
+    if (!this.isLocked) {
+      this._advanceTimeQueued = false;
+      return false;
+    }
+
+    const pressed = this._advanceTimeQueued;
+    this._advanceTimeQueued = false;
     return pressed;
   }
 

@@ -40,6 +40,45 @@ body {
   z-index: 10;
 }
 
+#world-info {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 158px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(18, 25, 33, 0.58);
+  border: 1px solid rgba(235, 219, 178, 0.22);
+  backdrop-filter: blur(6px);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: #efe6d2;
+}
+
+.info-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.info-label {
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(235, 219, 178, 0.68);
+}
+
+.info-value {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #f7eed9;
+}
+
 #fps-counter {
   position: absolute;
   top: 16px;

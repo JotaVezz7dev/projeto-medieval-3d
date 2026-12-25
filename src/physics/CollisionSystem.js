@@ -1,10 +1,16 @@
+import * as THREE from 'three';
+
 export class CollisionSystem {
-  constructor(options = {}) {
+  constructor(worldGenerator, options = {}) {
+    this.worldGenerator = worldGenerator;
     this.gravity = options.gravity ?? -30.0;
     this.fallGravityMultiplier = options.fallGravityMultiplier ?? 1.18;
     this.maxFallSpeed = options.maxFallSpeed ?? -32.0;
-    this.groundLevel = options.groundLevel ?? 0.0;
-    this.arenaLimit = options.arenaLimit ?? 76.0;
+    this.waterLevel = worldGenerator.getWaterLevel();
+    this.maxWalkableSlopeY = options.maxWalkableSlopeY ?? 0.68;
+    this.maxWaterDepth = options.maxWaterDepth ?? 1.05;
+
+    this._tmpNormal = new THREE.Vector3();
   }
 
   update(body, colliders, delta) {
@@ -13,27 +19,79 @@ export class CollisionSystem {
       body.velocity.y < 0 ? this.gravity * this.fallGravityMultiplier : this.gravity;
     body.velocity.y = Math.max(body.velocity.y + activeGravity * delta, this.maxFallSpeed);
 
-    // 2. Movimento horizontal + resolução contra cilindros (árvores/pedras) e AABBs (blocos/muros)
+    // 2. Movimento horizontal + verificação de inclinação + resolução contra colisores
+    const prevX = body.position.x;
+    const prevZ = body.position.z;
+    const prevTerrainY = this.worldGenerator.getTerrainHeight(prevX, prevZ);
+
     body.position.x += body.velocity.x * delta;
     body.position.z += body.velocity.z * delta;
+
+    this._resolveSlope(body, prevX, prevZ, prevTerrainY);
 
     for (let pass = 0; pass < 2; pass++) {
       this._resolveHorizontal(body, colliders);
     }
 
-    // 3. Movimento vertical + detecção contínua de chão, topo de plataformas e teto
+    // 3. Movimento vertical + terreno contínuo + água + topo de ruínas/arcos
     const prevY = body.position.y;
     const nextY = prevY + body.velocity.y * delta;
     this._resolveVertical(body, colliders, prevY, nextY);
+  }
 
-    // 4. Limite perimetral da arena
-    body.position.x = Math.max(-this.arenaLimit, Math.min(this.arenaLimit, body.position.x));
-    body.position.z = Math.max(-this.arenaLimit, Math.min(this.arenaLimit, body.position.z));
+  _resolveSlope(body, prevX, prevZ, prevTerrainY) {
+    // Aplica restrição apenas quando próximo ao solo
+    if (!body.isGrounded && body.position.y > prevTerrainY + 0.35) return;
+
+    const newTerrainY = this.worldGenerator.getTerrainHeight(body.position.x, body.position.z);
+    if (newTerrainY <= prevTerrainY) return;
+
+    const normal = this.worldGenerator.getTerrainNormal(
+      body.position.x,
+      body.position.z,
+      this._tmpNormal
+    );
+
+    if (normal.y >= this.maxWalkableSlopeY) return;
+
+    // Permite deslizar lateralmente ao longo de paredões íngremes sem subir verticalmente
+    const hLen = Math.hypot(normal.x, normal.z);
+    if (hLen > 1e-4) {
+      const nx = normal.x / hLen;
+      const nz = normal.z / hLen;
+
+      const moveX = body.position.x - prevX;
+      const moveZ = body.position.z - prevZ;
+      const intoWall = moveX * nx + moveZ * nz;
+
+      if (intoWall < 0) {
+        body.position.x -= intoWall * nx;
+        body.position.z -= intoWall * nz;
+      }
+
+      const velIntoWall = body.velocity.x * nx + body.velocity.z * nz;
+      if (velIntoWall < 0) {
+        body.velocity.x -= velIntoWall * nx;
+        body.velocity.z -= velIntoWall * nz;
+      }
+
+      // Garantia final caso o passo ainda termine em terreno mais alto e íngreme
+      const adjustedY = this.worldGenerator.getTerrainHeight(body.position.x, body.position.z);
+      if (adjustedY > prevTerrainY + 0.08) {
+        body.position.x = prevX;
+        body.position.z = prevZ;
+      }
+    } else {
+      body.position.x = prevX;
+      body.position.z = prevZ;
+    }
   }
 
   _resolveHorizontal(body, colliders) {
+    if (!colliders) return;
+
     // Pequena folga na base evita enroscar na borda do bloco em que o jogador já está pisando
-    const bodyBottom = body.position.y + 0.12;
+    const bodyBottom = body.position.y + 0.14;
     const bodyTop = body.position.y + body.height;
 
     for (let i = 0; i < colliders.length; i++) {
@@ -120,42 +178,50 @@ export class CollisionSystem {
   }
 
   _resolveVertical(body, colliders, prevY, nextY) {
+    const terrainY = this.worldGenerator.getTerrainHeight(body.position.x, body.position.z);
+    const floatFloorY = this.waterLevel - this.maxWaterDepth;
+    const effectiveFloorY = Math.max(terrainY, floatFloorY);
+
     let landedY = -Infinity;
     let hitCeiling = false;
     let ceilingY = nextY;
 
-    if (nextY <= this.groundLevel) {
-      landedY = this.groundLevel;
+    // Acompanha terreno descendente suavemente sem quicar
+    const stepDownSnap = body.isGrounded && body.velocity.y <= 0 ? 0.28 : 0.0;
+    if (nextY <= effectiveFloorY + stepDownSnap) {
+      landedY = effectiveFloorY;
     }
 
     const footRadius = body.radius * 0.85;
 
-    for (let i = 0; i < colliders.length; i++) {
-      const col = colliders[i];
-      if (!this._overlapsFootprintXZ(body.position.x, body.position.z, footRadius, col)) {
-        continue;
-      }
-
-      // Aterrissagem ou permanência sobre o topo de plataformas/degraus
-      const groundSnap = body.isGrounded ? 0.06 : 0.0;
-      if (
-        body.velocity.y <= 0 &&
-        prevY >= col.maxY - 0.14 &&
-        nextY <= col.maxY + groundSnap
-      ) {
-        if (col.maxY > landedY) {
-          landedY = col.maxY;
+    if (colliders) {
+      for (let i = 0; i < colliders.length; i++) {
+        const col = colliders[i];
+        if (!this._overlapsFootprintXZ(body.position.x, body.position.z, footRadius, col)) {
+          continue;
         }
-      }
 
-      // Colisão da cabeça na parte inferior de blocos suspensos
-      if (
-        body.velocity.y > 0 &&
-        prevY + body.height <= col.minY + 0.12 &&
-        nextY + body.height > col.minY
-      ) {
-        hitCeiling = true;
-        ceilingY = Math.min(ceilingY, col.minY - body.height);
+        // Aterrissagem ou permanência sobre o topo de arcos/estruturas
+        const groundSnap = body.isGrounded ? 0.06 : 0.0;
+        if (
+          body.velocity.y <= 0 &&
+          prevY >= col.maxY - 0.14 &&
+          nextY <= col.maxY + groundSnap
+        ) {
+          if (col.maxY > landedY) {
+            landedY = col.maxY;
+          }
+        }
+
+        // Colisão da cabeça na parte inferior de estruturas suspensas
+        if (
+          body.velocity.y > 0 &&
+          prevY + body.height <= col.minY + 0.12 &&
+          nextY + body.height > col.minY
+        ) {
+          hitCeiling = true;
+          ceilingY = Math.min(ceilingY, col.minY - body.height);
+        }
       }
     }
 
@@ -171,6 +237,13 @@ export class CollisionSystem {
       body.position.y = nextY;
       body.isGrounded = false;
     }
+
+    // Atualiza estado de água/flutuação do jogador
+    const waterDepth = Math.max(0, this.waterLevel - terrainY);
+    body.waterDepth = waterDepth;
+    body.inWater = body.position.y < this.waterLevel - 0.12 && waterDepth > 0.12;
+    body.isSwimming =
+      body.position.y <= floatFloorY + 0.08 && waterDepth >= this.maxWaterDepth - 0.05;
   }
 
   _overlapsFootprintXZ(px, pz, radius, col) {

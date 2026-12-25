@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Campina Medieval 3D — Fase 1</title>
+    <title>Mundo Medieval 3D — Fase 2</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -11,6 +11,21 @@
 
     <!-- HUD Minimalista -->
     <div id="hud" aria-live="polite">
+      <div id="world-info" aria-label="Informações do mundo">
+        <div class="info-row">
+          <span class="info-label">Hora</span>
+          <span id="hud-time" class="info-value">09:00</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Bioma</span>
+          <span id="hud-biome" class="info-value">Campina</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Pos</span>
+          <span id="hud-coords" class="info-value">X: 0, Z: 8</span>
+        </div>
+      </div>
+
       <div id="fps-counter" title="Quadros por segundo">60 FPS</div>
 
       <div id="stamina-wrapper" data-idle="true">
@@ -24,9 +39,9 @@
     <!-- Overlay Inicial / Pausa -->
     <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-cta">
       <div class="overlay-card">
-        <span class="phase-badge">Fase 1 • Exploração &amp; Movimentação</span>
+        <span class="phase-badge">Fase 2 • Mundo Infinito &amp; Biomas</span>
         <h1 id="overlay-cta">Clique para Jogar</h1>
-        <p id="overlay-subtitle">Explore a campina, teste as plataformas e controle a câmera com o mouse.</p>
+        <p id="overlay-subtitle">Explore biomas infinitos, lagos e o ciclo dinâmico de dia e noite.</p>
 
         <div class="controls-grid">
           <div class="control-row">
@@ -44,6 +59,10 @@
           <div class="control-row">
             <span class="keys"><kbd>Espaço</kbd></span>
             <span class="desc">Pular</span>
+          </div>
+          <div class="control-row">
+            <span class="keys"><kbd>T</kbd></span>
+            <span class="desc">Avançar horário (+2h)</span>
           </div>
           <div class="control-row">
             <span class="keys"><kbd>ESC</kbd></span>
