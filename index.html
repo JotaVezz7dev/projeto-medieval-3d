@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Campina Medieval 3D — Fase 1</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="game-container"></div>
+
+    <!-- HUD Minimalista -->
+    <div id="hud" aria-live="polite">
+      <div id="fps-counter" title="Quadros por segundo">60 FPS</div>
+
+      <div id="stamina-wrapper" data-idle="true">
+        <div id="stamina-label">Estamina</div>
+        <div id="stamina-track">
+          <div id="stamina-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Overlay Inicial / Pausa -->
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-cta">
+      <div class="overlay-card">
+        <span class="phase-badge">Fase 1 • Exploração &amp; Movimentação</span>
+        <h1 id="overlay-cta">Clique para Jogar</h1>
+        <p id="overlay-subtitle">Explore a campina, teste as plataformas e controle a câmera com o mouse.</p>
+
+        <div class="controls-grid">
+          <div class="control-row">
+            <span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou <kbd>Setas</kbd></span>
+            <span class="desc">Mover personagem</span>
+          </div>
+          <div class="control-row">
+            <span class="keys"><kbd>Mouse</kbd></span>
+            <span class="desc">Orbitar câmera</span>
+          </div>
+          <div class="control-row">
+            <span class="keys"><kbd>Shift</kbd></span>
+            <span class="desc">Correr (consome estamina)</span>
+          </div>
+          <div class="control-row">
+            <span class="keys"><kbd>Espaço</kbd></span>
+            <span class="desc">Pular</span>
+          </div>
+          <div class="control-row">
+            <span class="keys"><kbd>ESC</kbd></span>
+            <span class="desc">Pausar / liberar mouse</span>
+          </div>
+        </div>
+
+        <button id="play-button" type="button">Entrar no Mundo</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
