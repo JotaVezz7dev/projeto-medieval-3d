@@ -3,13 +3,22 @@ export class InputManager {
     this.lockTarget = lockTarget;
     this.keys = new Set();
     this.isLocked = false;
+    this.isUiBlocked = false;
 
     this._mouseDeltaX = 0;
     this._mouseDeltaY = 0;
     this._jumpQueued = false;
     this._advanceTimeQueued = false;
+    this._interactQueued = false;
+    this._primaryQueued = false;
+    this._primaryHeld = false;
+
     this._lockListeners = [];
     this._debugToggleListeners = [];
+    this._inventoryToggleListeners = [];
+    this._escapeListeners = [];
+    this._hotbarSelectListeners = [];
+    this._hotbarCycleListeners = [];
 
     this._bindEvents();
   }
@@ -30,7 +39,50 @@ export class InputManager {
       }
 
       if (
+        (event.code === 'KeyR' || event.code === 'Tab') &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        for (const listener of this._inventoryToggleListeners) {
+          listener();
+        }
+        return;
+      }
+
+      if (event.code === 'Escape' && !event.repeat) {
+        if (!this.isLocked) {
+          for (const listener of this._escapeListeners) {
+            listener();
+          }
+        }
+        return;
+      }
+
+      // Seleção direta da hotbar (teclas 1–6)
+      if (
         this.isLocked &&
+        !this.isUiBlocked &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        event.code.startsWith('Digit')
+      ) {
+        const digit = Number(event.code.charAt(5));
+        if (digit >= 1 && digit <= 6) {
+          for (const listener of this._hotbarSelectListeners) {
+            listener(digit - 1);
+          }
+          return;
+        }
+      }
+
+      if (
+        this.isLocked &&
+        !this.isUiBlocked &&
         (event.code === 'Space' ||
           event.code === 'ArrowUp' ||
           event.code === 'ArrowDown' ||
@@ -40,8 +92,12 @@ export class InputManager {
         event.preventDefault();
       }
 
-      if (event.code === 'Space' && !event.repeat && this.isLocked) {
+      if (event.code === 'Space' && !event.repeat && this.isLocked && !this.isUiBlocked) {
         this._jumpQueued = true;
+      }
+
+      if (event.code === 'KeyE' && !event.repeat && this.isLocked && !this.isUiBlocked) {
+        this._interactQueued = true;
       }
 
       if (event.code === 'KeyT' && !event.repeat) {
@@ -59,8 +115,34 @@ export class InputManager {
       this._resetState();
     });
 
+    window.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) return;
+      if (!this.isLocked || this.isUiBlocked) return;
+      this._primaryHeld = true;
+      this._primaryQueued = true;
+    });
+
+    window.addEventListener('mouseup', (event) => {
+      if (event.button !== 0) return;
+      this._primaryHeld = false;
+    });
+
+    window.addEventListener(
+      'wheel',
+      (event) => {
+        if (!this.isLocked || this.isUiBlocked) return;
+        if (Math.abs(event.deltaY) < 1) return;
+        event.preventDefault();
+        const dir = event.deltaY > 0 ? 1 : -1;
+        for (const listener of this._hotbarCycleListeners) {
+          listener(dir);
+        }
+      },
+      { passive: false }
+    );
+
     document.addEventListener('mousemove', (event) => {
-      if (!this.isLocked) return;
+      if (!this.isLocked || this.isUiBlocked) return;
 
       // Filtra saltos espúrios de mouse que alguns navegadores emitem ao travar o cursor
       if (Math.abs(event.movementX) < 260 && Math.abs(event.movementY) < 260) {
@@ -89,6 +171,16 @@ export class InputManager {
     this._mouseDeltaY = 0;
     this._jumpQueued = false;
     this._advanceTimeQueued = false;
+    this._interactQueued = false;
+    this._primaryQueued = false;
+    this._primaryHeld = false;
+  }
+
+  setUiBlocked(blocked) {
+    this.isUiBlocked = Boolean(blocked);
+    if (this.isUiBlocked) {
+      this._resetState();
+    }
   }
 
   onLockChange(callback) {
@@ -97,6 +189,22 @@ export class InputManager {
 
   onToggleDebug(callback) {
     this._debugToggleListeners.push(callback);
+  }
+
+  onToggleInventory(callback) {
+    this._inventoryToggleListeners.push(callback);
+  }
+
+  onEscapeKey(callback) {
+    this._escapeListeners.push(callback);
+  }
+
+  onHotbarSelect(callback) {
+    this._hotbarSelectListeners.push(callback);
+  }
+
+  onHotbarCycle(callback) {
+    this._hotbarCycleListeners.push(callback);
   }
 
   requestPointerLock() {
@@ -122,7 +230,7 @@ export class InputManager {
   }
 
   getMoveAxes() {
-    if (!this.isLocked) {
+    if (!this.isLocked || this.isUiBlocked) {
       return { forward: 0, right: 0 };
     }
 
@@ -138,12 +246,12 @@ export class InputManager {
   }
 
   isSprintHeld() {
-    if (!this.isLocked) return false;
+    if (!this.isLocked || this.isUiBlocked) return false;
     return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
 
   consumeJumpPress() {
-    if (!this.isLocked) {
+    if (!this.isLocked || this.isUiBlocked) {
       this._jumpQueued = false;
       return false;
     }
@@ -151,6 +259,33 @@ export class InputManager {
     const pressed = this._jumpQueued;
     this._jumpQueued = false;
     return pressed;
+  }
+
+  consumeInteractPress() {
+    if (!this.isLocked || this.isUiBlocked) {
+      this._interactQueued = false;
+      return false;
+    }
+
+    const pressed = this._interactQueued;
+    this._interactQueued = false;
+    return pressed;
+  }
+
+  consumePrimaryAction() {
+    if (!this.isLocked || this.isUiBlocked) {
+      this._primaryQueued = false;
+      return false;
+    }
+
+    const pressed = this._primaryQueued;
+    this._primaryQueued = false;
+    return pressed;
+  }
+
+  isPrimaryHeld() {
+    if (!this.isLocked || this.isUiBlocked) return false;
+    return this._primaryHeld;
   }
 
   consumeAdvanceTimePress(allowUnlocked = false) {

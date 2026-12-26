@@ -41,6 +41,14 @@ export class Player {
     this._animPhase = 0;
     this._idleTime = 0;
 
+    // Estado de equipamento e ataque/coleta
+    this.equippedItemId = null;
+    this._swingTimer = 0;
+    this._swingDuration = 0.34;
+    this._torchTime = 0;
+    this._torchWorldPos = new THREE.Vector3();
+    this._toolModels = {};
+
     this._camForward = new THREE.Vector3();
     this._camRight = new THREE.Vector3();
     this._moveDir = new THREE.Vector3();
@@ -50,6 +58,7 @@ export class Player {
     this.mesh.rotation.y = this.facingAngle;
 
     this._buildAdventurerModel();
+    this._buildToolModels();
   }
 
   _buildAdventurerModel() {
@@ -164,6 +173,11 @@ export class Player {
     this.rightArmPivot.position.set(-0.33, 1.3, 0);
     this.torsoGroup.add(this.rightArmPivot);
 
+    // Ponto de ancoragem para ferramentas e tocha na mão direita
+    this.handSocket = new THREE.Group();
+    this.handSocket.position.set(0, -0.5, 0.06);
+    this.rightArmPivot.add(this.handSocket);
+
     // Pernas e botas (sola alinhada exatamente em y = 0)
     this.leftLegPivot = this._createLeg(pantsMat, bootMat);
     this.leftLegPivot.position.set(0.14, 0.68, 0);
@@ -216,6 +230,238 @@ export class Player {
     pivot.add(bootFoot);
 
     return pivot;
+  }
+
+  _buildToolModels() {
+    const flatMat = (color, roughness = 0.82, metalness = 0.06) =>
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        flatShading: true,
+      });
+
+    const woodHandleMat = flatMat(0x6e4626, 0.86, 0.02);
+    const stoneBladeMat = flatMat(0x8e969c, 0.78, 0.12);
+    const stoneEdgeMat = flatMat(0xb2b9be, 0.65, 0.16);
+    const wrapMat = flatMat(0x6b8f47, 0.9, 0.02);
+
+    // Machado de Pedra
+    const axeGroup = new THREE.Group();
+    axeGroup.rotation.x = Math.PI * 0.48;
+    const axeHandle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.036, 0.82, 6),
+      woodHandleMat
+    );
+    axeHandle.position.set(0, 0.25, 0);
+    axeGroup.add(axeHandle);
+
+    const axeWrap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.1, 6),
+      wrapMat
+    );
+    axeWrap.position.set(0, 0.56, 0);
+    axeGroup.add(axeWrap);
+
+    const axeHead = new THREE.Mesh(
+      new THREE.BoxGeometry(0.075, 0.22, 0.2),
+      stoneBladeMat
+    );
+    axeHead.position.set(0, 0.56, 0.1);
+    axeGroup.add(axeHead);
+
+    const axeEdge = new THREE.Mesh(
+      new THREE.ConeGeometry(0.11, 0.18, 4),
+      stoneEdgeMat
+    );
+    axeEdge.rotation.x = Math.PI * 0.5;
+    axeEdge.rotation.z = Math.PI * 0.25;
+    axeEdge.scale.set(0.55, 1.0, 1.1);
+    axeEdge.position.set(0, 0.56, 0.24);
+    axeGroup.add(axeEdge);
+
+    axeGroup.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = true;
+        c.receiveShadow = true;
+      }
+    });
+    axeGroup.visible = false;
+    this.handSocket.add(axeGroup);
+    this._toolModels.stone_axe = axeGroup;
+
+    // Picareta de Pedra
+    const pickGroup = new THREE.Group();
+    pickGroup.rotation.x = Math.PI * 0.48;
+    const pickHandle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.027, 0.035, 0.84, 6),
+      woodHandleMat
+    );
+    pickHandle.position.set(0, 0.26, 0);
+    pickGroup.add(pickHandle);
+
+    const pickWrap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.048, 0.048, 0.1, 6),
+      wrapMat
+    );
+    pickWrap.position.set(0, 0.58, 0);
+    pickGroup.add(pickWrap);
+
+    const pickCore = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.085, 0.18),
+      stoneBladeMat
+    );
+    pickCore.position.set(0, 0.59, 0);
+    pickGroup.add(pickCore);
+
+    const pickTipFront = new THREE.Mesh(
+      new THREE.ConeGeometry(0.048, 0.28, 4),
+      stoneEdgeMat
+    );
+    pickTipFront.rotation.x = Math.PI * 0.58;
+    pickTipFront.rotation.z = Math.PI * 0.25;
+    pickTipFront.position.set(0, 0.555, 0.2);
+    pickGroup.add(pickTipFront);
+
+    const pickTipBack = new THREE.Mesh(
+      new THREE.ConeGeometry(0.044, 0.22, 4),
+      stoneBladeMat
+    );
+    pickTipBack.rotation.x = -Math.PI * 0.56;
+    pickTipBack.rotation.z = Math.PI * 0.25;
+    pickTipBack.position.set(0, 0.56, -0.17);
+    pickGroup.add(pickTipBack);
+
+    pickGroup.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = true;
+        c.receiveShadow = true;
+      }
+    });
+    pickGroup.visible = false;
+    this.handSocket.add(pickGroup);
+    this._toolModels.stone_pickaxe = pickGroup;
+
+    // Tocha medieval com chama estilizada e PointLight quente
+    const torchGroup = new THREE.Group();
+    torchGroup.rotation.x = Math.PI * 0.48;
+    const torchHandle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.028, 0.62, 6),
+      woodHandleMat
+    );
+    torchHandle.position.set(0, 0.2, 0);
+    torchHandle.castShadow = true;
+    torchGroup.add(torchHandle);
+
+    const torchHead = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.048, 0.14, 6),
+      new THREE.MeshStandardMaterial({
+        color: 0x3b2214,
+        emissive: 0xff5a1a,
+        emissiveIntensity: 1.5,
+        roughness: 0.9,
+        flatShading: true,
+      })
+    );
+    torchHead.position.set(0, 0.52, 0);
+    torchGroup.add(torchHead);
+
+    this._torchFlameOuter = new THREE.Mesh(
+      new THREE.ConeGeometry(0.095, 0.28, 6),
+      new THREE.MeshBasicMaterial({
+        color: 0xff8524,
+        transparent: true,
+        opacity: 0.9,
+      })
+    );
+    this._torchFlameOuter.position.set(0, 0.68, 0);
+    torchGroup.add(this._torchFlameOuter);
+
+    this._torchFlameInner = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, 0.18, 5),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe878,
+        transparent: true,
+        opacity: 0.95,
+      })
+    );
+    this._torchFlameInner.position.set(0, 0.65, 0);
+    torchGroup.add(this._torchFlameInner);
+
+    this._torchLight = new THREE.PointLight(0xff943d, 0, 15, 1.75);
+    this._torchLight.position.set(0, 0.78, 0);
+    this._torchLight.castShadow = false;
+    this._torchLight.visible = false;
+    torchGroup.add(this._torchLight);
+
+    torchGroup.visible = false;
+    this.handSocket.add(torchGroup);
+    this._toolModels.torch = torchGroup;
+  }
+
+  setEquippedItem(itemId) {
+    const nextId = this._toolModels[itemId] ? itemId : null;
+    this.equippedItemId = nextId;
+
+    for (const [id, model] of Object.entries(this._toolModels)) {
+      model.visible = id === nextId;
+    }
+
+    if (this._torchLight) {
+      this._torchLight.visible = nextId === 'torch';
+      if (nextId !== 'torch') {
+        this._torchLight.intensity = 0;
+      }
+    }
+  }
+
+  triggerSwing() {
+    this._swingTimer = this._swingDuration;
+  }
+
+  updateEquipment(delta, nightFactor = 0) {
+    if (this._swingTimer > 0) {
+      this._swingTimer = Math.max(0, this._swingTimer - delta);
+    }
+
+    if (this.equippedItemId === 'torch' && this._torchLight) {
+      this._torchTime += delta;
+      const flicker =
+        1.0 +
+        Math.sin(this._torchTime * 13.7) * 0.12 +
+        Math.cos(this._torchTime * 21.3) * 0.08;
+
+      if (this._torchFlameOuter) {
+        this._torchFlameOuter.scale.set(
+          0.95 + Math.sin(this._torchTime * 11.2) * 0.09,
+          flicker,
+          0.95 + Math.cos(this._torchTime * 12.6) * 0.09
+        );
+      }
+      if (this._torchFlameInner) {
+        this._torchFlameInner.scale.set(
+          1.0,
+          0.92 + Math.cos(this._torchTime * 17.5) * 0.16,
+          1.0
+        );
+      }
+
+      this._torchLight.intensity = (2.0 + nightFactor * 5.2) * flicker;
+      this.mesh.updateMatrixWorld(true);
+    }
+  }
+
+  getTorchLightInfo() {
+    if (this.equippedItemId !== 'torch' || !this._torchLight || !this._torchLight.visible) {
+      return null;
+    }
+    this._torchLight.getWorldPosition(this._torchWorldPos);
+    return {
+      active: true,
+      position: this._torchWorldPos,
+      color: this._torchLight.color,
+      intensity: this._torchLight.intensity,
+    };
   }
 
   update(delta, input, thirdPersonCamera, collisionSystem, colliders) {
@@ -393,6 +639,68 @@ export class Player {
       targetRightArmX = -breath * 0.03;
     }
 
+    // Pose diferenciada ao segurar tocha ou ferramentas
+    if (!this.isSwimming) {
+      if (this.equippedItemId === 'torch') {
+        targetRightArmX = -0.82;
+        targetRightArmZ = -0.14;
+      } else if (
+        this.equippedItemId === 'stone_axe' ||
+        this.equippedItemId === 'stone_pickaxe'
+      ) {
+        targetRightArmX = Math.min(targetRightArmX, -0.22);
+      }
+    }
+
+    // Sobreposição responsiva de golpe/coleta no braço direito
+    if (this._swingTimer > 0) {
+      const p = 1 - this._swingTimer / this._swingDuration;
+      let swingPitch = 0;
+      let swingYaw = 0;
+      if (p < 0.28) {
+        const t = p / 0.28;
+        swingPitch = THREE.MathUtils.lerp(-0.25, -2.05, t);
+        swingYaw = THREE.MathUtils.lerp(0, -0.26, t);
+      } else if (p < 0.62) {
+        const t = (p - 0.28) / 0.34;
+        const ease = t * t;
+        swingPitch = THREE.MathUtils.lerp(-2.05, -0.18, ease);
+        swingYaw = THREE.MathUtils.lerp(-0.26, 0.24, ease);
+      } else {
+        const t = (p - 0.62) / 0.38;
+        swingPitch = THREE.MathUtils.lerp(-0.18, targetRightArmX, t);
+        swingYaw = THREE.MathUtils.lerp(0.24, 0, t);
+      }
+
+      this.rightArmPivot.rotation.x = swingPitch;
+      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(
+        this.rightArmPivot.rotation.z,
+        -0.18,
+        0.35
+      );
+      this.torsoGroup.rotation.y = THREE.MathUtils.lerp(
+        this.torsoGroup.rotation.y,
+        swingYaw,
+        0.45
+      );
+    } else {
+      this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
+        this.rightArmPivot.rotation.x,
+        targetRightArmX,
+        animBlend
+      );
+      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(
+        this.rightArmPivot.rotation.z,
+        targetRightArmZ,
+        animBlend
+      );
+      this.torsoGroup.rotation.y = THREE.MathUtils.lerp(
+        this.torsoGroup.rotation.y,
+        targetTorsoTwist,
+        animBlend
+      );
+    }
+
     this.leftLegPivot.rotation.x = THREE.MathUtils.lerp(
       this.leftLegPivot.rotation.x,
       targetLeftLegX,
@@ -409,19 +717,9 @@ export class Player {
       targetLeftArmX,
       animBlend
     );
-    this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
-      this.rightArmPivot.rotation.x,
-      targetRightArmX,
-      animBlend
-    );
     this.leftArmPivot.rotation.z = THREE.MathUtils.lerp(
       this.leftArmPivot.rotation.z,
       targetLeftArmZ,
-      animBlend
-    );
-    this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(
-      this.rightArmPivot.rotation.z,
-      targetRightArmZ,
       animBlend
     );
 
@@ -433,11 +731,6 @@ export class Player {
     this.torsoGroup.rotation.x = THREE.MathUtils.lerp(
       this.torsoGroup.rotation.x,
       targetTorsoLean,
-      animBlend
-    );
-    this.torsoGroup.rotation.y = THREE.MathUtils.lerp(
-      this.torsoGroup.rotation.y,
-      targetTorsoTwist,
       animBlend
     );
 

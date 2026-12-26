@@ -200,6 +200,9 @@ const GRASS_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uCampfirePos;
   uniform vec3 uCampfireColor;
   uniform float uCampfireIntensity;
+  uniform vec3 uTorchPos;
+  uniform vec3 uTorchColor;
+  uniform float uTorchIntensity;
   uniform float uNightFactor;
 
   varying float vHeight;
@@ -259,8 +262,22 @@ const GRASS_FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
+    // Luz dinâmica quente da Tocha equipada na mão do jogador
+    vec3 torchIrradiance = vec3(0.0);
+    if (uTorchIntensity > 0.01) {
+      vec3 toTorch = uTorchPos - vWorldPos;
+      float torchDist = length(toTorch);
+      if (torchDist < 15.0) {
+        float distRatio = clamp(1.0 - pow(torchDist / 15.0, 4.0), 0.0, 1.0);
+        float atten = (distRatio * distRatio) / (pow(max(torchDist, 0.55), 1.65) + 0.3);
+        vec3 torchDir = toTorch / max(torchDist, 0.001);
+        float torchNdotL = clamp(dot(shadingN, torchDir) * 0.55 + 0.45, 0.0, 1.0);
+        torchIrradiance = uTorchColor * (uTorchIntensity * atten * torchNdotL);
+      }
+    }
+
     vec3 totalIrradiance =
-      hemiIrradiance + sunIrradiance + sss + crestHighlight + fireIrradiance;
+      hemiIrradiance + sunIrradiance + sss + crestHighlight + fireIrradiance + torchIrradiance;
     vec3 outgoingLight = albedo * totalIrradiance * INV_PI;
 
     gl_FragColor = vec4(outgoingLight, 1.0);
@@ -430,6 +447,11 @@ export class GrassSystem {
       uCampfirePos: { value: new THREE.Vector3(0, 3.4, 1.2) },
       uCampfireColor: { value: new THREE.Color(0xff8c38) },
       uCampfireIntensity: { value: 0 },
+
+      // Tocha equipada na mão do jogador
+      uTorchPos: { value: new THREE.Vector3(0, 3.4, 8) },
+      uTorchColor: { value: new THREE.Color(0xff943d) },
+      uTorchIntensity: { value: 0 },
     };
 
     this.material = new THREE.ShaderMaterial({
@@ -456,7 +478,14 @@ export class GrassSystem {
     this._rebuildInstances(cellX, cellZ);
   }
 
-  update(delta, playerPosition, dayNightCycle, engine, campfireLight = null) {
+  update(
+    delta,
+    playerPosition,
+    dayNightCycle,
+    engine,
+    campfireLight = null,
+    torchLight = null
+  ) {
     this._time += delta;
     this.uniforms.uTime.value = this._time;
     this.uniforms.uPlayerPos.value.copy(playerPosition);
@@ -489,6 +518,14 @@ export class GrassSystem {
       this.uniforms.uCampfireIntensity.value = campfireLight.intensity;
     } else {
       this.uniforms.uCampfireIntensity.value = 0.0;
+    }
+
+    if (torchLight && torchLight.active && torchLight.intensity > 0.01) {
+      this.uniforms.uTorchPos.value.copy(torchLight.position);
+      this.uniforms.uTorchColor.value.copy(torchLight.color);
+      this.uniforms.uTorchIntensity.value = torchLight.intensity;
+    } else {
+      this.uniforms.uTorchIntensity.value = 0.0;
     }
 
     if (!this.params.enabled) {

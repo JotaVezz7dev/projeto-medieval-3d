@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Mundo Medieval 3D — Fase 2.5</title>
+    <title>Mundo Medieval 3D — Fase 3</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -28,6 +28,32 @@
 
       <div id="fps-counter" title="Quadros por segundo">60 FPS</div>
 
+      <!-- Barra de Vida do Recurso Alvo -->
+      <div id="target-hp-bar" class="hidden" aria-hidden="true">
+        <div class="target-hp-header">
+          <span id="target-hp-name">Árvore</span>
+          <span id="target-hp-value">100 / 100</span>
+        </div>
+        <div class="target-hp-track">
+          <div id="target-hp-fill"></div>
+        </div>
+      </div>
+
+      <!-- Notificações (Toasts) empilháveis -->
+      <div id="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+      <!-- Prompt Contextual de Interação -->
+      <div id="interact-prompt" class="hidden" aria-hidden="true">
+        <kbd id="interact-prompt-key">E</kbd>
+        <span id="interact-prompt-text">Coletar Graveto</span>
+      </div>
+
+      <!-- Nome do item equipado + Hotbar (6 slots) -->
+      <div id="hotbar-wrapper">
+        <div id="equipped-label" aria-live="off"></div>
+        <div id="hotbar" role="toolbar" aria-label="Barra rápida de itens"></div>
+      </div>
+
       <div id="stamina-wrapper" data-idle="true">
         <div id="stamina-label">Estamina</div>
         <div id="stamina-track">
@@ -36,12 +62,44 @@
       </div>
     </div>
 
+    <!-- Modal de Inventário e Crafting (R / Tab) -->
+    <div id="inventory-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="inv-modal-title" aria-hidden="true">
+      <div class="inv-card">
+        <header class="inv-header">
+          <div class="inv-title-group">
+            <h2 id="inv-modal-title">Mochila &amp; Criação</h2>
+            <span class="inv-hint"><kbd>Clique</kbd> mover/trocar • <kbd>Shift</kbd>+Clique rápido • <kbd>R</kbd>/<kbd>Tab</kbd>/<kbd>ESC</kbd> fechar</span>
+          </div>
+          <button type="button" id="inv-close-btn" class="inv-close-btn" aria-label="Fechar inventário">Fechar</button>
+        </header>
+
+        <div class="inv-content">
+          <section class="inv-panel" aria-label="Inventário do jogador">
+            <div class="inv-section-label">Mochila (18 slots)</div>
+            <div id="inv-backpack-grid" class="inv-grid inv-grid-6"></div>
+
+            <div class="inv-section-label inv-hotbar-heading">Barra Rápida (Teclas 1–6)</div>
+            <div id="inv-hotbar-grid" class="inv-grid inv-grid-6"></div>
+
+            <div id="inv-item-detail" class="inv-item-detail">
+              <span class="inv-detail-empty">Selecione um item para ver detalhes ou mover entre mochila e barra rápida.</span>
+            </div>
+          </section>
+
+          <section class="inv-panel inv-crafting-panel" aria-label="Receitas de fabricação">
+            <div class="inv-section-label">Oficina de Crafting</div>
+            <div id="crafting-list" class="crafting-list"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
     <!-- Overlay Inicial / Pausa -->
     <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-cta">
       <div class="overlay-card">
-        <span class="phase-badge">Fase 2.5 • Mundo Infinito &amp; Grama GPU</span>
+        <span class="phase-badge">Fase 3 • Sobrevivência &amp; Crafting</span>
         <h1 id="overlay-cta">Clique para Jogar</h1>
-        <p id="overlay-subtitle">Explore biomas infinitos, lagos e o ciclo dinâmico de dia e noite.</p>
+        <p id="overlay-subtitle">Colete recursos, fabrique ferramentas, acenda sua tocha e explore o mundo infinito.</p>
 
         <div class="controls-grid">
           <div class="control-row">
@@ -49,32 +107,37 @@
             <span class="desc">Mover personagem</span>
           </div>
           <div class="control-row">
-            <span class="keys"><kbd>Mouse</kbd></span>
-            <span class="desc">Orbitar câmera</span>
+            <span class="keys"><kbd>Mouse</kbd> / <kbd>Shift</kbd> / <kbd>Espaço</kbd></span>
+            <span class="desc">Câmera, correr e pular</span>
           </div>
           <div class="control-row">
-            <span class="keys"><kbd>Shift</kbd></span>
-            <span class="desc">Correr (consome estamina)</span>
+            <span class="keys"><kbd>E</kbd></span>
+            <span class="desc">Coletar gravetos, pedras e arbustos</span>
           </div>
           <div class="control-row">
-            <span class="keys"><kbd>Espaço</kbd></span>
-            <span class="desc">Pular</span>
+            <span class="keys"><kbd>Clique Esq.</kbd></span>
+            <span class="desc">Cortar árvores e minerar rochas</span>
           </div>
           <div class="control-row">
-            <span class="keys"><kbd>T</kbd></span>
-            <span class="desc">Avançar horário (+2h)</span>
+            <span class="keys"><kbd>1</kbd>–<kbd>6</kbd> ou <kbd>Scroll</kbd></span>
+            <span class="desc">Alternar slot da barra rápida</span>
           </div>
           <div class="control-row">
-            <span class="keys"><kbd>G</kbd></span>
-            <span class="desc">Debugger Visual (Grama e Vento)</span>
+            <span class="keys"><kbd>R</kbd> ou <kbd>Tab</kbd></span>
+            <span class="desc">Abrir Mochila &amp; Crafting</span>
+          </div>
+          <div class="control-row">
+            <span class="keys"><kbd>T</kbd> / <kbd>G</kbd></span>
+            <span class="desc">Avançar hora (+2h) / Debugger</span>
           </div>
           <div class="control-row">
             <span class="keys"><kbd>ESC</kbd></span>
-            <span class="desc">Pausar / liberar mouse</span>
+            <span class="desc">Pausar / fechar menus</span>
           </div>
         </div>
 
         <button id="play-button" type="button">Entrar no Mundo</button>
+        <button id="reset-save-btn" type="button" class="overlay-reset-btn">Resetar Save</button>
       </div>
     </div>
 

@@ -176,6 +176,7 @@ export class DayNightCycle {
     this.engine = engine;
     this.timeOfDay = 9.0; // Começa às 09:00 da manhã
     this.dayDurationSeconds = 600; // ~10 minutos reais por ciclo de 24h
+    this.isPaused = false;
 
     this.activeLightDirection = new THREE.Vector3(0.4, 0.85, 0.35).normalize();
     this.waterColor = new THREE.Color(0x2c8fb8);
@@ -310,6 +311,15 @@ export class DayNightCycle {
     this.timeOfDay = (((this.timeOfDay + hours) % 24) + 24) % 24;
   }
 
+  setTimeOfDay(hours) {
+    if (!Number.isFinite(hours)) return;
+    this.timeOfDay = (((hours % 24) + 24) % 24);
+  }
+
+  setPaused(paused) {
+    this.isPaused = Boolean(paused);
+  }
+
   getFormattedTime() {
     const totalMinutes = Math.floor(this.timeOfDay * 60) % (24 * 60);
     const hh = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
@@ -318,7 +328,7 @@ export class DayNightCycle {
   }
 
   update(delta, playerPosition) {
-    if (delta > 0) {
+    if (delta > 0 && !this.isPaused) {
       this.timeOfDay = (this.timeOfDay + (delta / this.dayDurationSeconds) * 24) % 24;
     }
 

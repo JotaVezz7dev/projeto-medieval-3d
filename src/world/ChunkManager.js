@@ -24,9 +24,10 @@ function prepareGeo(geo) {
 }
 
 export class ChunkManager {
-  constructor(scene, worldGenerator) {
+  constructor(scene, worldGenerator, harvestedIds = new Set()) {
     this.scene = scene;
     this.worldGenerator = worldGenerator;
+    this.harvestedIds = harvestedIds;
 
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
@@ -36,6 +37,7 @@ export class ChunkManager {
     this._lastPlayerChunkX = null;
     this._lastPlayerChunkZ = null;
     this._nearbyColliders = [];
+    this._nearbyResources = [];
     this.landmarkColliders = [];
 
     this._waterTime = 0;
@@ -43,6 +45,15 @@ export class ChunkManager {
     this._tmpNormal = new THREE.Vector3();
     this._tmpColor = new THREE.Color();
     this._dummy = new THREE.Object3D();
+
+    // Utilitários pré-alocados para remoção e tremor de impacto sem GC
+    this._zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    this._shakePos = new THREE.Vector3();
+    this._shakeQuat = new THREE.Quaternion();
+    this._shakeScale = new THREE.Vector3();
+    this._shakeEuler = new THREE.Euler();
+    this._shakeDeltaQuat = new THREE.Quaternion();
+    this._shakeMat = new THREE.Matrix4();
 
     this._initSharedAssets();
     this._setupWater();
@@ -105,6 +116,35 @@ export class ChunkManager {
       prepareGeo(b3),
     ]);
 
+    // Graveto caído (elevado o suficiente para ficar visível acima da grama)
+    const stMain = new THREE.CylinderGeometry(0.048, 0.068, 1.05, 5);
+    stMain.rotateZ(Math.PI * 0.44);
+    stMain.translate(0, 0.24, 0);
+    const stFork = new THREE.CylinderGeometry(0.032, 0.045, 0.46, 5);
+    stFork.rotateZ(-0.52);
+    stFork.rotateY(0.55);
+    stFork.translate(0.18, 0.34, 0.08);
+    this.stickGeo = mergeGeometries([
+      prepareGeo(stMain),
+      prepareGeo(stFork),
+    ]);
+
+    // Aglomerado de pedrinhas soltas (visível acima da grama rasteira)
+    const pb1 = new THREE.DodecahedronGeometry(0.24, 0);
+    pb1.scale(1.15, 0.85, 0.95);
+    pb1.translate(-0.08, 0.16, 0.04);
+    const pb2 = new THREE.DodecahedronGeometry(0.17, 0);
+    pb2.scale(1.05, 0.78, 1.1);
+    pb2.translate(0.2, 0.12, -0.06);
+    const pb3 = new THREE.DodecahedronGeometry(0.15, 0);
+    pb3.scale(1.1, 0.72, 0.9);
+    pb3.translate(0.06, 0.11, 0.18);
+    this.pebbleGeo = mergeGeometries([
+      prepareGeo(pb1),
+      prepareGeo(pb2),
+      prepareGeo(pb3),
+    ]);
+
     // Materiais compartilhados entre todos os chunks
     this.terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -127,6 +167,12 @@ export class ChunkManager {
       color: 0xffffff,
       roughness: 0.92,
       metalness: 0.04,
+      flatShading: true,
+    });
+    this.stickMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.02,
       flatShading: true,
     });
 
@@ -162,6 +208,16 @@ export class ChunkManager {
       new THREE.Color(0x4c913b),
       new THREE.Color(0x3e7d36),
       new THREE.Color(0x5fa143),
+    ];
+    this._stickPalette = [
+      new THREE.Color(0x8a5b32),
+      new THREE.Color(0x9c6a3b),
+      new THREE.Color(0x7a4e2a),
+    ];
+    this._pebblePalette = [
+      new THREE.Color(0xa6adb2),
+      new THREE.Color(0x9aa3a8),
+      new THREE.Color(0xb5bab8),
     ];
   }
 
@@ -636,6 +692,19 @@ export class ChunkManager {
     const bushTransforms = [];
     const bushColors = [];
 
+    const stickTransforms = [];
+    const stickColors = [];
+
+    const pebbleTransforms = [];
+    const pebbleColors = [];
+
+    const oakResources = [];
+    const pineResources = [];
+    const rockResources = [];
+    const bushResources = [];
+    const stickResources = [];
+    const pebbleResources = [];
+
     const colliders = [];
     const resources = [];
     const occupied = [];
@@ -683,146 +752,324 @@ export class ChunkManager {
         if (roll < oakEnd && slope < 0.46) {
           if (isOccupied(lx, lz, cfg.treeSpacing)) continue;
           const scale = 0.85 + rand() * 0.5;
-          this._dummy.position.set(lx, wy, lz);
-          this._dummy.rotation.set(
-            (rand() - 0.5) * 0.06,
-            rand() * Math.PI * 2,
-            (rand() - 0.5) * 0.06
-          );
-          this._dummy.scale.set(scale, scale * (0.92 + rand() * 0.2), scale);
-          this._dummy.updateMatrix();
-          oakTransforms.push(this._dummy.matrix.clone());
-          oakTrunkColors.push(
-            this._oakTrunkPalette[Math.floor(rand() * this._oakTrunkPalette.length)]
-          );
-          oakCrownColors.push(
-            this._oakCrownPalette[Math.floor(rand() * this._oakCrownPalette.length)]
-          );
-
+          const rotX = (rand() - 0.5) * 0.06;
+          const rotY = rand() * Math.PI * 2;
+          const rotZ = (rand() - 0.5) * 0.06;
+          const scaleY = scale * (0.92 + rand() * 0.2);
+          const trunkCol = this._oakTrunkPalette[Math.floor(rand() * this._oakTrunkPalette.length)];
+          const crownCol = this._oakCrownPalette[Math.floor(rand() * this._oakCrownPalette.length)];
           const radius = 0.4 * scale;
+          const id = `${cx}_${cz}_t_${resIndex++}`;
+
           occupied.push({ x: lx, z: lz, r: radius + 1.2 });
-          colliders.push({
+          if (this.harvestedIds.has(id)) continue;
+
+          this._dummy.position.set(lx, wy, lz);
+          this._dummy.rotation.set(rotX, rotY, rotZ);
+          this._dummy.scale.set(scale, scaleY, scale);
+          this._dummy.updateMatrix();
+          const baseMatrix = this._dummy.matrix.clone();
+          const idx = oakTransforms.length;
+          oakTransforms.push(baseMatrix);
+          oakTrunkColors.push(trunkCol);
+          oakCrownColors.push(crownCol);
+
+          const collider = {
             type: 'cylinder',
             x: wx,
             z: wz,
             radius,
             minY: wy - 0.5,
             maxY: wy + 3.2 * scale,
-          });
-          resources.push({
-            id: `${cx}_${cz}_t_${resIndex++}`,
+          };
+          colliders.push(collider);
+          const res = {
+            id,
             type: 'tree',
             variant: 'oak',
             x: wx,
             y: wy,
             z: wz,
             radius,
-          });
+            scale,
+            hp: 100,
+            maxHp: 100,
+            chunkKey: key,
+            baseMatrix,
+            collider,
+            meshRefs: [],
+            instanceIndex: idx,
+            harvested: false,
+          };
+          resources.push(res);
+          oakResources.push(res);
         } else if (roll < pineEnd && slope < 0.52) {
           if (isOccupied(lx, lz, cfg.treeSpacing * 0.9)) continue;
           const scale = 0.85 + rand() * 0.55;
-          this._dummy.position.set(lx, wy, lz);
-          this._dummy.rotation.set(
-            (rand() - 0.5) * 0.05,
-            rand() * Math.PI * 2,
-            (rand() - 0.5) * 0.05
-          );
-          this._dummy.scale.set(scale, scale * (0.92 + rand() * 0.25), scale);
-          this._dummy.updateMatrix();
-          pineTransforms.push(this._dummy.matrix.clone());
-          pineTrunkColors.push(
-            this._pineTrunkPalette[Math.floor(rand() * this._pineTrunkPalette.length)]
-          );
-          pineCrownColors.push(
-            this._pineCrownPalette[Math.floor(rand() * this._pineCrownPalette.length)]
-          );
-
+          const rotX = (rand() - 0.5) * 0.05;
+          const rotY = rand() * Math.PI * 2;
+          const rotZ = (rand() - 0.5) * 0.05;
+          const scaleY = scale * (0.92 + rand() * 0.25);
+          const trunkCol = this._pineTrunkPalette[Math.floor(rand() * this._pineTrunkPalette.length)];
+          const crownCol = this._pineCrownPalette[Math.floor(rand() * this._pineCrownPalette.length)];
           const radius = 0.36 * scale;
+          const id = `${cx}_${cz}_t_${resIndex++}`;
+
           occupied.push({ x: lx, z: lz, r: radius + 1.1 });
-          colliders.push({
+          if (this.harvestedIds.has(id)) continue;
+
+          this._dummy.position.set(lx, wy, lz);
+          this._dummy.rotation.set(rotX, rotY, rotZ);
+          this._dummy.scale.set(scale, scaleY, scale);
+          this._dummy.updateMatrix();
+          const baseMatrix = this._dummy.matrix.clone();
+          const idx = pineTransforms.length;
+          pineTransforms.push(baseMatrix);
+          pineTrunkColors.push(trunkCol);
+          pineCrownColors.push(crownCol);
+
+          const collider = {
             type: 'cylinder',
             x: wx,
             z: wz,
             radius,
             minY: wy - 0.5,
             maxY: wy + 4.8 * scale,
-          });
-          resources.push({
-            id: `${cx}_${cz}_t_${resIndex++}`,
+          };
+          colliders.push(collider);
+          const res = {
+            id,
             type: 'tree',
             variant: 'pine',
             x: wx,
             y: wy,
             z: wz,
             radius,
-          });
+            scale,
+            hp: 100,
+            maxHp: 100,
+            chunkKey: key,
+            baseMatrix,
+            collider,
+            meshRefs: [],
+            instanceIndex: idx,
+            harvested: false,
+          };
+          resources.push(res);
+          pineResources.push(res);
         } else if (roll < rockEnd && slope < 0.65) {
           if (isOccupied(lx, lz, 3.0)) continue;
           const scale = 0.65 + rand() * 0.95;
-          this._dummy.position.set(lx, wy - 0.08 * scale, lz);
-          this._dummy.rotation.set(
-            (rand() - 0.5) * 0.3,
-            rand() * Math.PI * 2,
-            (rand() - 0.5) * 0.3
-          );
-          this._dummy.scale.set(
-            scale * (0.88 + rand() * 0.3),
-            scale * (0.78 + rand() * 0.42),
-            scale * (0.88 + rand() * 0.3)
-          );
-          this._dummy.updateMatrix();
-          rockTransforms.push(this._dummy.matrix.clone());
-          rockColors.push(
-            this._rockPalette[Math.floor(rand() * this._rockPalette.length)]
-          );
-
+          const rotX = (rand() - 0.5) * 0.3;
+          const rotY = rand() * Math.PI * 2;
+          const rotZ = (rand() - 0.5) * 0.3;
+          const sx = scale * (0.88 + rand() * 0.3);
+          const sy = scale * (0.78 + rand() * 0.42);
+          const sz = scale * (0.88 + rand() * 0.3);
+          const rockCol = this._rockPalette[Math.floor(rand() * this._rockPalette.length)];
           const radius = 0.85 * scale;
+          const id = `${cx}_${cz}_r_${resIndex++}`;
+
           occupied.push({ x: lx, z: lz, r: radius + 0.6 });
-          colliders.push({
+          if (this.harvestedIds.has(id)) continue;
+
+          this._dummy.position.set(lx, wy - 0.08 * scale, lz);
+          this._dummy.rotation.set(rotX, rotY, rotZ);
+          this._dummy.scale.set(sx, sy, sz);
+          this._dummy.updateMatrix();
+          const baseMatrix = this._dummy.matrix.clone();
+          const idx = rockTransforms.length;
+          rockTransforms.push(baseMatrix);
+          rockColors.push(rockCol);
+
+          const collider = {
             type: 'cylinder',
             x: wx,
             z: wz,
             radius,
             minY: wy - 0.5,
             maxY: wy + 0.95 * scale,
-          });
-          resources.push({
-            id: `${cx}_${cz}_r_${resIndex++}`,
+          };
+          colliders.push(collider);
+          const res = {
+            id,
             type: 'rock',
             variant: 'boulder',
             x: wx,
             y: wy,
             z: wz,
             radius,
-          });
+            scale,
+            hp: 100,
+            maxHp: 100,
+            chunkKey: key,
+            baseMatrix,
+            collider,
+            meshRefs: [],
+            instanceIndex: idx,
+            harvested: false,
+          };
+          resources.push(res);
+          rockResources.push(res);
         } else if (roll < bushEnd && slope < 0.48) {
           if (isOccupied(lx, lz, 1.8)) continue;
           const scale = 0.72 + rand() * 0.58;
-          this._dummy.position.set(lx, wy - 0.04, lz);
-          this._dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-          this._dummy.scale.set(scale, scale * (0.85 + rand() * 0.25), scale);
-          this._dummy.updateMatrix();
-          bushTransforms.push(this._dummy.matrix.clone());
-          bushColors.push(
-            this._bushPalette[Math.floor(rand() * this._bushPalette.length)]
-          );
+          const rotY = rand() * Math.PI * 2;
+          const sy = scale * (0.85 + rand() * 0.25);
+          const bushCol = this._bushPalette[Math.floor(rand() * this._bushPalette.length)];
+          const id = `${cx}_${cz}_b_${resIndex++}`;
 
-          resources.push({
-            id: `${cx}_${cz}_b_${resIndex++}`,
+          if (this.harvestedIds.has(id)) continue;
+
+          this._dummy.position.set(lx, wy - 0.04, lz);
+          this._dummy.rotation.set(0, rotY, 0);
+          this._dummy.scale.set(scale, sy, scale);
+          this._dummy.updateMatrix();
+          const baseMatrix = this._dummy.matrix.clone();
+          const idx = bushTransforms.length;
+          bushTransforms.push(baseMatrix);
+          bushColors.push(bushCol);
+
+          const res = {
+            id,
             type: 'bush',
             variant: 'shrub',
             x: wx,
             y: wy,
             z: wz,
             radius: 0.55 * scale,
-          });
+            scale,
+            hp: 1,
+            maxHp: 1,
+            chunkKey: key,
+            baseMatrix,
+            collider: null,
+            meshRefs: [],
+            instanceIndex: idx,
+            harvested: false,
+          };
+          resources.push(res);
+          bushResources.push(res);
+        }
+      }
+    }
+
+    // 3. Passada determinística separada para coletáveis de chão (gravetos e pedrinhas)
+    const pickupRand = createSeededRandom(
+      hashCoords(cx, cz, 209, this.worldGenerator.seed)
+    );
+    const pCells = 4;
+    const pCellSize = CHUNK_SIZE / pCells;
+    let pickupIdx = 0;
+
+    for (let pz = 0; pz < pCells; pz++) {
+      for (let px = 0; px < pCells; px++) {
+        const lx = (px + 0.16 + pickupRand() * 0.68) * pCellSize;
+        const lz = (pz + 0.16 + pickupRand() * 0.68) * pCellSize;
+        const wx = originX + lx;
+        const wz = originZ + lz;
+        const roll = pickupRand();
+        const rotY = pickupRand() * Math.PI * 2;
+        const tilt = (pickupRand() - 0.5) * 0.14;
+        const scale = 0.88 + pickupRand() * 0.34;
+        const colorPick = pickupRand();
+
+        // Evita apenas o centro imediato do arco/fogueira para deixar gravetos/pedrinhas por perto
+        if (wx * wx + wz * wz < 5.5 * 5.5) continue;
+
+        const wy = this.worldGenerator.getTerrainHeight(wx, wz);
+        if (wy < WATER_LEVEL + 0.35) continue;
+
+        this.worldGenerator.getTerrainNormal(wx, wz, this._tmpNormal);
+        const slope = 1.0 - this._tmpNormal.y;
+        if (slope > 0.55) continue;
+
+        const biome = this.worldGenerator.getBiomeAt(wx, wz, wy, slope);
+        if (biome.id !== 'meadow' && biome.id !== 'forest' && biome.id !== 'hills') {
+          continue;
+        }
+        if (isOccupied(lx, lz, 1.35)) continue;
+
+        const stickChance = biome.id === 'forest' ? 0.52 : biome.id === 'meadow' ? 0.38 : 0.24;
+        const pebbleChance = biome.id === 'hills' ? 0.48 : biome.id === 'meadow' ? 0.32 : 0.22;
+
+        if (roll < stickChance) {
+          const id = `${cx}_${cz}_s_${pickupIdx++}`;
+          if (this.harvestedIds.has(id)) continue;
+
+          this._dummy.position.set(lx, wy, lz);
+          this._dummy.rotation.set(tilt, rotY, tilt * 0.6);
+          this._dummy.scale.set(scale, scale, scale);
+          this._dummy.updateMatrix();
+          const baseMatrix = this._dummy.matrix.clone();
+          const idx = stickTransforms.length;
+          stickTransforms.push(baseMatrix);
+          stickColors.push(
+            this._stickPalette[Math.floor(colorPick * this._stickPalette.length)]
+          );
+
+          const res = {
+            id,
+            type: 'stick',
+            variant: 'twig',
+            x: wx,
+            y: wy + 0.22,
+            z: wz,
+            radius: 0.45 * scale,
+            scale,
+            hp: 1,
+            maxHp: 1,
+            chunkKey: key,
+            baseMatrix,
+            collider: null,
+            meshRefs: [],
+            instanceIndex: idx,
+            harvested: false,
+          };
+          resources.push(res);
+          stickResources.push(res);
+        } else if (roll < stickChance + pebbleChance) {
+          const id = `${cx}_${cz}_p_${pickupIdx++}`;
+          if (this.harvestedIds.has(id)) continue;
+
+          this._dummy.position.set(lx, wy, lz);
+          this._dummy.rotation.set(0, rotY, 0);
+          this._dummy.scale.set(scale, scale, scale);
+          this._dummy.updateMatrix();
+          const baseMatrix = this._dummy.matrix.clone();
+          const idx = pebbleTransforms.length;
+          pebbleTransforms.push(baseMatrix);
+          pebbleColors.push(
+            this._pebblePalette[Math.floor(colorPick * this._pebblePalette.length)]
+          );
+
+          const res = {
+            id,
+            type: 'pebble',
+            variant: 'stones',
+            x: wx,
+            y: wy + 0.16,
+            z: wz,
+            radius: 0.42 * scale,
+            scale,
+            hp: 1,
+            maxHp: 1,
+            chunkKey: key,
+            baseMatrix,
+            collider: null,
+            meshRefs: [],
+            instanceIndex: idx,
+            harvested: false,
+          };
+          resources.push(res);
+          pebbleResources.push(res);
         }
       }
     }
 
     const instancedMeshes = [];
     const addInstanced = (geo, mat, matrices, colorsList, castShadow, receiveShadow) => {
-      if (matrices.length === 0) return;
+      if (matrices.length === 0) return null;
       const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
       mesh.castShadow = castShadow;
       mesh.receiveShadow = receiveShadow;
@@ -837,14 +1084,37 @@ export class ChunkManager {
       mesh.computeBoundingSphere();
       group.add(mesh);
       instancedMeshes.push(mesh);
+      return mesh;
     };
 
-    addInstanced(this.oakTrunkGeo, this.trunkMat, oakTransforms, oakTrunkColors, true, true);
-    addInstanced(this.oakCrownGeo, this.foliageMat, oakTransforms, oakCrownColors, true, true);
-    addInstanced(this.pineTrunkGeo, this.trunkMat, pineTransforms, pineTrunkColors, true, true);
-    addInstanced(this.pineCrownGeo, this.foliageMat, pineTransforms, pineCrownColors, true, true);
-    addInstanced(this.rockGeo, this.rockMat, rockTransforms, rockColors, true, true);
-    addInstanced(this.bushGeo, this.foliageMat, bushTransforms, bushColors, false, true);
+    const attachMeshRef = (list, mesh) => {
+      if (!mesh) return;
+      for (let i = 0; i < list.length; i++) {
+        list[i].meshRefs.push({ mesh, index: list[i].instanceIndex });
+      }
+    };
+
+    const oakTrunkMesh = addInstanced(this.oakTrunkGeo, this.trunkMat, oakTransforms, oakTrunkColors, true, true);
+    const oakCrownMesh = addInstanced(this.oakCrownGeo, this.foliageMat, oakTransforms, oakCrownColors, true, true);
+    attachMeshRef(oakResources, oakTrunkMesh);
+    attachMeshRef(oakResources, oakCrownMesh);
+
+    const pineTrunkMesh = addInstanced(this.pineTrunkGeo, this.trunkMat, pineTransforms, pineTrunkColors, true, true);
+    const pineCrownMesh = addInstanced(this.pineCrownGeo, this.foliageMat, pineTransforms, pineCrownColors, true, true);
+    attachMeshRef(pineResources, pineTrunkMesh);
+    attachMeshRef(pineResources, pineCrownMesh);
+
+    const rockMesh = addInstanced(this.rockGeo, this.rockMat, rockTransforms, rockColors, true, true);
+    attachMeshRef(rockResources, rockMesh);
+
+    const bushMesh = addInstanced(this.bushGeo, this.foliageMat, bushTransforms, bushColors, false, true);
+    attachMeshRef(bushResources, bushMesh);
+
+    const stickMesh = addInstanced(this.stickGeo, this.stickMat, stickTransforms, stickColors, false, true);
+    attachMeshRef(stickResources, stickMesh);
+
+    const pebbleMesh = addInstanced(this.pebbleGeo, this.rockMat, pebbleTransforms, pebbleColors, false, true);
+    attachMeshRef(pebbleResources, pebbleMesh);
 
     this.worldGroup.add(group);
     this.chunks.set(key, {
@@ -894,6 +1164,100 @@ export class ChunkManager {
     }
 
     return out;
+  }
+
+  getNearbyResources(x, z) {
+    const { cx: pcx, cz: pcz } = this.getChunkCoords(x, z);
+    const out = this._nearbyResources;
+    out.length = 0;
+
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const chunk = this.chunks.get(this._chunkKey(pcx + dx, pcz + dz));
+        if (!chunk) continue;
+        const list = chunk.resources;
+        for (let i = 0; i < list.length; i++) {
+          const res = list[i];
+          if (!res.harvested) {
+            out.push(res);
+          }
+        }
+      }
+    }
+
+    return out;
+  }
+
+  applyResourceShake(resource, offsetX, offsetZ, tiltX, tiltZ) {
+    if (!resource || resource.harvested || !resource.meshRefs) return;
+
+    const isReset =
+      offsetX === 0 && offsetZ === 0 && tiltX === 0 && tiltZ === 0;
+
+    if (isReset) {
+      this._shakeMat.copy(resource.baseMatrix);
+    } else {
+      resource.baseMatrix.decompose(
+        this._shakePos,
+        this._shakeQuat,
+        this._shakeScale
+      );
+      this._shakePos.x += offsetX;
+      this._shakePos.z += offsetZ;
+      this._shakeEuler.set(tiltX, 0, tiltZ);
+      this._shakeDeltaQuat.setFromEuler(this._shakeEuler);
+      this._shakeQuat.multiply(this._shakeDeltaQuat);
+      this._shakeMat.compose(this._shakePos, this._shakeQuat, this._shakeScale);
+    }
+
+    for (let i = 0; i < resource.meshRefs.length; i++) {
+      const ref = resource.meshRefs[i];
+      if (!ref.mesh) continue;
+      ref.mesh.setMatrixAt(ref.index, this._shakeMat);
+      ref.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  removeResource(resource) {
+    if (!resource || resource.harvested) return false;
+    resource.harvested = true;
+    this.harvestedIds.add(resource.id);
+
+    if (resource.meshRefs) {
+      for (let i = 0; i < resource.meshRefs.length; i++) {
+        const ref = resource.meshRefs[i];
+        if (!ref.mesh) continue;
+        ref.mesh.setMatrixAt(ref.index, this._zeroMatrix);
+        ref.mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    const chunk = this.chunks.get(resource.chunkKey);
+    if (chunk) {
+      if (resource.collider) {
+        const colIdx = chunk.colliders.indexOf(resource.collider);
+        if (colIdx !== -1) {
+          chunk.colliders.splice(colIdx, 1);
+        }
+      }
+      const resIdx = chunk.resources.indexOf(resource);
+      if (resIdx !== -1) {
+        chunk.resources.splice(resIdx, 1);
+      }
+    }
+
+    return true;
+  }
+
+  reloadAllChunks(playerX, playerZ) {
+    const keys = Array.from(this.chunks.keys());
+    for (let i = 0; i < keys.length; i++) {
+      this._unloadChunk(keys[i]);
+    }
+    this._loadQueue.length = 0;
+    this._lastPlayerChunkX = null;
+    this._lastPlayerChunkZ = null;
+    this.initAround(playerX, playerZ);
   }
 
   getCampfireLight() {
