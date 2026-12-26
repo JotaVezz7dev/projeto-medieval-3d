@@ -105,23 +105,6 @@ export class ChunkManager {
       prepareGeo(b3),
     ]);
 
-    // Tufo de grama (3 lâminas abertas)
-    const g1 = new THREE.ConeGeometry(0.08, 0.44, 3);
-    g1.rotateZ(0.18);
-    g1.translate(-0.07, 0.17, 0);
-    const g2 = new THREE.ConeGeometry(0.085, 0.5, 3);
-    g2.rotateX(0.14);
-    g2.translate(0.02, 0.2, 0.05);
-    const g3 = new THREE.ConeGeometry(0.075, 0.4, 3);
-    g3.rotateZ(-0.2);
-    g3.rotateX(-0.1);
-    g3.translate(0.09, 0.15, -0.04);
-    this.grassGeo = mergeGeometries([
-      prepareGeo(g1),
-      prepareGeo(g2),
-      prepareGeo(g3),
-    ]);
-
     // Materiais compartilhados entre todos os chunks
     this.terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -144,12 +127,6 @@ export class ChunkManager {
       color: 0xffffff,
       roughness: 0.92,
       metalness: 0.04,
-      flatShading: true,
-    });
-    this.grassMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.88,
-      metalness: 0.02,
       flatShading: true,
     });
 
@@ -185,12 +162,6 @@ export class ChunkManager {
       new THREE.Color(0x4c913b),
       new THREE.Color(0x3e7d36),
       new THREE.Color(0x5fa143),
-    ];
-    this._grassPalette = [
-      new THREE.Color(0x6eb346),
-      new THREE.Color(0x82c452),
-      new THREE.Color(0x59993c),
-      new THREE.Color(0x76ab44),
     ];
   }
 
@@ -665,9 +636,6 @@ export class ChunkManager {
     const bushTransforms = [];
     const bushColors = [];
 
-    const grassTransforms = [];
-    const grassColors = [];
-
     const colliders = [];
     const resources = [];
     const occupied = [];
@@ -705,40 +673,6 @@ export class ChunkManager {
         const slope = 1.0 - this._tmpNormal.y;
         const biome = this.worldGenerator.getBiomeAt(wx, wz, wy, slope);
         const cfg = getBiomePropConfig(biome.id);
-
-        // Tufos de grama
-        if (cfg.grassCount > 0 && wy > WATER_LEVEL + 0.85 && slope < 0.5) {
-          for (let g = 0; g < cfg.grassCount; g++) {
-            if (rand() > 0.72) continue;
-            const glx = Math.max(0.5, Math.min(CHUNK_SIZE - 0.5, lx + (rand() - 0.5) * cellSize));
-            const glz = Math.max(0.5, Math.min(CHUNK_SIZE - 0.5, lz + (rand() - 0.5) * cellSize));
-            const gwx = originX + glx;
-            const gwz = originZ + glz;
-            if (gwx * gwx + gwz * gwz < 11.0 * 11.0) continue;
-
-            const gwy = this.worldGenerator.getTerrainHeight(gwx, gwz);
-            if (gwy < WATER_LEVEL + 0.8) continue;
-
-            const gs = 0.78 + rand() * 0.82;
-            this._dummy.position.set(glx, gwy, glz);
-            this._dummy.rotation.set(
-              (rand() - 0.5) * 0.18,
-              rand() * Math.PI * 2,
-              (rand() - 0.5) * 0.18
-            );
-            this._dummy.scale.set(gs, gs * (0.85 + rand() * 0.45), gs);
-            this._dummy.updateMatrix();
-            grassTransforms.push(this._dummy.matrix.clone());
-
-            const baseGrassCol =
-              this._grassPalette[Math.floor(rand() * this._grassPalette.length)];
-            const grassCol = baseGrassCol.clone();
-            if (biome.id === 'forest') {
-              grassCol.multiplyScalar(0.76);
-            }
-            grassColors.push(grassCol);
-          }
-        }
 
         const roll = rand();
         const oakEnd = cfg.oakWeight;
@@ -911,7 +845,6 @@ export class ChunkManager {
     addInstanced(this.pineCrownGeo, this.foliageMat, pineTransforms, pineCrownColors, true, true);
     addInstanced(this.rockGeo, this.rockMat, rockTransforms, rockColors, true, true);
     addInstanced(this.bushGeo, this.foliageMat, bushTransforms, bushColors, false, true);
-    addInstanced(this.grassGeo, this.grassMat, grassTransforms, grassColors, false, true);
 
     this.worldGroup.add(group);
     this.chunks.set(key, {
@@ -961,5 +894,9 @@ export class ChunkManager {
     }
 
     return out;
+  }
+
+  getCampfireLight() {
+    return this._campfireLight || null;
   }
 }

@@ -7,7 +7,9 @@ import { Player } from './entities/Player.js';
 import { WorldGenerator } from './world/WorldGenerator.js';
 import { ChunkManager } from './world/ChunkManager.js';
 import { DayNightCycle } from './world/DayNightCycle.js';
+import { GrassSystem } from './world/GrassSystem.js';
 import { HUD } from './ui/HUD.js';
+import { DebugPanel } from './ui/DebugPanel.js';
 
 const container = document.getElementById('game-container');
 
@@ -22,6 +24,9 @@ const collisionSystem = new CollisionSystem(worldGenerator);
 const spawnPos = worldGenerator.getSpawnPosition(new THREE.Vector3());
 chunkManager.initAround(spawnPos.x, spawnPos.z);
 
+const grassSystem = new GrassSystem(engine.scene, worldGenerator);
+grassSystem.initAround(spawnPos);
+
 const player = new Player(spawnPos);
 engine.scene.add(player.mesh);
 
@@ -32,9 +37,40 @@ thirdPersonCamera.snapToTarget(player.position, getGroundHeight);
 
 dayNightCycle.update(0, player.position);
 engine.updateShadowTarget(player.position, dayNightCycle.activeLightDirection);
+grassSystem.update(
+  0,
+  player.position,
+  dayNightCycle,
+  engine,
+  chunkManager.getCampfireLight()
+);
 
 const hud = new HUD(() => {
   input.requestPointerLock();
+});
+
+const closeDebuggerAndResume = () => {
+  if (!debugPanel.isOpen) return;
+  const shouldRelock = hud.hasPlayedOnce;
+  hud.setDebuggerOpen(false, shouldRelock);
+  debugPanel.close();
+  if (shouldRelock) {
+    input.requestPointerLock();
+  }
+};
+
+const debugPanel = new DebugPanel(grassSystem, {
+  onRequestClose: closeDebuggerAndResume,
+});
+
+input.onToggleDebug(() => {
+  if (debugPanel.isOpen) {
+    closeDebuggerAndResume();
+  } else {
+    hud.setDebuggerOpen(true, false);
+    debugPanel.open();
+    input.exitPointerLock();
+  }
 });
 
 const initialBiome = worldGenerator.getBiomeAt(player.position.x, player.position.z);
@@ -46,12 +82,16 @@ hud.updateWorldInfo(
 );
 
 engine.domElement.addEventListener('click', () => {
-  if (!input.isLocked) {
+  if (!input.isLocked && !debugPanel.isOpen) {
     input.requestPointerLock();
   }
 });
 
 input.onLockChange((isLocked) => {
+  if (isLocked && debugPanel.isOpen) {
+    debugPanel.close();
+    hud.setDebuggerOpen(false, false);
+  }
   hud.setPointerLocked(isLocked);
 });
 
@@ -91,6 +131,50 @@ function gameLoop(now) {
     dayNightCycle.update(delta, player.position);
     chunkManager.update(player.position.x, player.position.z, delta, dayNightCycle);
     engine.updateShadowTarget(player.position, dayNightCycle.activeLightDirection);
+    grassSystem.update(
+      delta,
+      player.position,
+      dayNightCycle,
+      engine,
+      chunkManager.getCampfireLight()
+    );
+
+    const biome = worldGenerator.getBiomeAt(player.position.x, player.position.z);
+    hud.updateWorldInfo(
+      dayNightCycle.getFormattedTime(),
+      biome.name,
+      player.position.x,
+      player.position.z
+    );
+    hud.updateStamina(
+      player.stamina,
+      player.maxStamina,
+      player.isExhausted,
+      player.isSprinting
+    );
+  } else if (debugPanel.isOpen) {
+    // Mundo, ciclo dia/noite e vento continuam rodando ao vivo com o Debugger aberto
+    input.consumeMouseDelta();
+    if (input.consumeAdvanceTimePress(true)) {
+      dayNightCycle.advanceHours(2);
+    }
+
+    const nearbyColliders = chunkManager.getNearbyColliders(
+      player.position.x,
+      player.position.z
+    );
+    player.update(delta, input, thirdPersonCamera, collisionSystem, nearbyColliders);
+
+    dayNightCycle.update(delta, player.position);
+    chunkManager.update(player.position.x, player.position.z, delta, dayNightCycle);
+    engine.updateShadowTarget(player.position, dayNightCycle.activeLightDirection);
+    grassSystem.update(
+      delta,
+      player.position,
+      dayNightCycle,
+      engine,
+      chunkManager.getCampfireLight()
+    );
 
     const biome = worldGenerator.getBiomeAt(player.position.x, player.position.z);
     hud.updateWorldInfo(
@@ -107,13 +191,21 @@ function gameLoop(now) {
     );
   } else {
     input.consumeMouseDelta();
-    input.consumeAdvanceTimePress();
+    input.consumeAdvanceTimePress(false);
     dayNightCycle.update(0, player.position);
     chunkManager.update(player.position.x, player.position.z, delta, dayNightCycle);
     engine.updateShadowTarget(player.position, dayNightCycle.activeLightDirection);
+    grassSystem.update(
+      delta,
+      player.position,
+      dayNightCycle,
+      engine,
+      chunkManager.getCampfireLight()
+    );
   }
 
   engine.render();
+  debugPanel.updateStats(rawDelta, engine.renderer);
 }
 
 requestAnimationFrame(gameLoop);

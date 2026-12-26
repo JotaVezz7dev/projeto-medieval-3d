@@ -13,6 +13,9 @@ export class HUD {
     this.staminaFill = document.getElementById('stamina-fill');
 
     this._hasPlayedOnce = false;
+    this._isPointerLocked = false;
+    this._isDebuggerOpen = false;
+    this._relockTimer = null;
     this._fpsFrames = 0;
     this._fpsElapsed = 0;
     this._lastTimeText = '';
@@ -28,13 +31,41 @@ export class HUD {
     this.playButton.addEventListener('click', triggerPlay);
   }
 
-  setPointerLocked(isLocked) {
-    if (isLocked) {
-      this._hasPlayedOnce = true;
+  get hasPlayedOnce() {
+    return this._hasPlayedOnce;
+  }
+
+  setDebuggerOpen(isOpen, willRequestLock = false) {
+    this._isDebuggerOpen = Boolean(isOpen);
+
+    if (this._relockTimer) {
+      clearTimeout(this._relockTimer);
+      this._relockTimer = null;
+    }
+
+    if (this._isDebuggerOpen) {
+      // Mantém o mundo visível ao vivo sem exibir o overlay escuro de pausa
       this.overlay.classList.add('hidden');
       return;
     }
 
+    if (willRequestLock) {
+      // Evita piscar o overlay de pausa enquanto o navegador efetiva o Pointer Lock
+      this._relockTimer = setTimeout(() => {
+        this._relockTimer = null;
+        if (!this._isPointerLocked && !this._isDebuggerOpen) {
+          this._showPauseOrWelcomeOverlay();
+        }
+      }, 140);
+      return;
+    }
+
+    if (!this._isPointerLocked) {
+      this._showPauseOrWelcomeOverlay();
+    }
+  }
+
+  _showPauseOrWelcomeOverlay() {
     if (this._hasPlayedOnce) {
       this.overlayCta.textContent = 'Jogo Pausado';
       this.overlaySubtitle.textContent =
@@ -43,6 +74,29 @@ export class HUD {
     }
 
     this.overlay.classList.remove('hidden');
+  }
+
+  setPointerLocked(isLocked) {
+    this._isPointerLocked = Boolean(isLocked);
+
+    if (this._relockTimer) {
+      clearTimeout(this._relockTimer);
+      this._relockTimer = null;
+    }
+
+    if (isLocked) {
+      this._hasPlayedOnce = true;
+      this.overlay.classList.add('hidden');
+      return;
+    }
+
+    // Se o cursor foi liberado para usar o Painel Debugger (G), não cobre a tela com pausa
+    if (this._isDebuggerOpen) {
+      this.overlay.classList.add('hidden');
+      return;
+    }
+
+    this._showPauseOrWelcomeOverlay();
   }
 
   updateStamina(current, max, isExhausted, isSprinting) {

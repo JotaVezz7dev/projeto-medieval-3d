@@ -9,12 +9,26 @@ export class InputManager {
     this._jumpQueued = false;
     this._advanceTimeQueued = false;
     this._lockListeners = [];
+    this._debugToggleListeners = [];
 
     this._bindEvents();
   }
 
   _bindEvents() {
     window.addEventListener('keydown', (event) => {
+      if (
+        event.code === 'KeyG' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
+        for (const listener of this._debugToggleListeners) {
+          listener();
+        }
+        return;
+      }
+
       if (
         this.isLocked &&
         (event.code === 'Space' ||
@@ -30,7 +44,7 @@ export class InputManager {
         this._jumpQueued = true;
       }
 
-      if (event.code === 'KeyT' && !event.repeat && this.isLocked) {
+      if (event.code === 'KeyT' && !event.repeat) {
         this._advanceTimeQueued = true;
       }
 
@@ -81,6 +95,10 @@ export class InputManager {
     this._lockListeners.push(callback);
   }
 
+  onToggleDebug(callback) {
+    this._debugToggleListeners.push(callback);
+  }
+
   requestPointerLock() {
     if (this.isLocked || !this.lockTarget.requestPointerLock) return;
 
@@ -91,6 +109,15 @@ export class InputManager {
       }
     } catch {
       // Ignora erro caso o usuário clique durante o cooldown de segurança do ESC
+    }
+  }
+
+  exitPointerLock() {
+    if (
+      document.pointerLockElement === this.lockTarget &&
+      typeof document.exitPointerLock === 'function'
+    ) {
+      document.exitPointerLock();
     }
   }
 
@@ -126,8 +153,8 @@ export class InputManager {
     return pressed;
   }
 
-  consumeAdvanceTimePress() {
-    if (!this.isLocked) {
+  consumeAdvanceTimePress(allowUnlocked = false) {
+    if (!this.isLocked && !allowUnlocked) {
       this._advanceTimeQueued = false;
       return false;
     }
