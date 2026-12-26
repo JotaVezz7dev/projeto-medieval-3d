@@ -110,7 +110,10 @@ export class CraftingSystem {
     }
 
     const result = this.inventory.addItem(recipe.output.itemId, recipe.output.count, {
-      preferHotbar: outputDef.category === 'tool',
+      preferHotbar:
+        outputDef.category === 'tool' ||
+        outputDef.category === 'weapon' ||
+        outputDef.category === 'placeable',
     });
 
     if (result.added > 0) {

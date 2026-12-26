@@ -40,6 +40,8 @@ export class CollisionSystem {
   }
 
   _resolveSlope(body, prevX, prevZ, prevTerrainY) {
+    // Estruturas (pisos/rampas) permitem atravessar encostas íngremes abaixo delas
+    if (body.onStructure) return;
     // Aplica restrição apenas quando próximo ao solo
     if (!body.isGrounded && body.position.y > prevTerrainY + 0.35) return;
 
@@ -96,6 +98,17 @@ export class CollisionSystem {
 
     for (let i = 0; i < colliders.length; i++) {
       const col = colliders[i];
+
+      if (col.type === 'obb') {
+        this._resolveCircleVsOBBXZ(body, col, bodyBottom, bodyTop);
+        continue;
+      }
+
+      if (col.type === 'ramp') {
+        this._resolveCircleVsRampXZ(body, col);
+        continue;
+      }
+
       if (bodyBottom >= col.maxY || bodyTop <= col.minY) continue;
 
       if (col.type === 'cylinder') {
@@ -103,6 +116,155 @@ export class CollisionSystem {
       } else if (col.type === 'box') {
         this._resolveCircleVsBoxXZ(body, col);
       }
+    }
+  }
+
+  _resolveCircleVsOBBXZ(body, obb, bodyBottom, bodyTop) {
+    if (bodyBottom >= obb.maxY || bodyTop <= obb.minY) return;
+
+    // Permite subir suavemente do chão para cima de pisos sem pular
+    if (obb.isFloor && obb.maxY - body.position.y <= 0.38 && obb.maxY >= body.position.y - 0.1) {
+      return;
+    }
+
+    const dxW = body.position.x - obb.cx;
+    const dzW = body.position.z - obb.cz;
+    const lx = dxW * obb.cos - dzW * obb.sin;
+    const lz = dxW * obb.sin + dzW * obb.cos;
+
+    const closestX = Math.max(-obb.halfW, Math.min(lx, obb.halfW));
+    const closestZ = Math.max(-obb.halfD, Math.min(lz, obb.halfD));
+    const dx = lx - closestX;
+    const dz = lz - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq >= body.radius * body.radius) return;
+
+    let pushLocalX = 0;
+    let pushLocalZ = 0;
+    let nLocalX = 0;
+    let nLocalZ = 0;
+
+    if (distSq > 1e-8) {
+      const dist = Math.sqrt(distSq);
+      nLocalX = dx / dist;
+      nLocalZ = dz / dist;
+      const overlap = body.radius - dist;
+      pushLocalX = nLocalX * overlap;
+      pushLocalZ = nLocalZ * overlap;
+    } else {
+      const penLeft = lx + obb.halfW;
+      const penRight = obb.halfW - lx;
+      const penBack = lz + obb.halfD;
+      const penFront = obb.halfD - lz;
+      const minPen = Math.min(penLeft, penRight, penBack, penFront);
+
+      if (minPen === penLeft) {
+        pushLocalX = -(penLeft + body.radius);
+        nLocalX = -1;
+      } else if (minPen === penRight) {
+        pushLocalX = penRight + body.radius;
+        nLocalX = 1;
+      } else if (minPen === penBack) {
+        pushLocalZ = -(penBack + body.radius);
+        nLocalZ = -1;
+      } else {
+        pushLocalZ = penFront + body.radius;
+        nLocalZ = 1;
+      }
+    }
+
+    // Transforma empurrão e normal de volta para o espaço mundial
+    const pushWorldX = pushLocalX * obb.cos + pushLocalZ * obb.sin;
+    const pushWorldZ = -pushLocalX * obb.sin + pushLocalZ * obb.cos;
+    const nx = nLocalX * obb.cos + nLocalZ * obb.sin;
+    const nz = -nLocalX * obb.sin + nLocalZ * obb.cos;
+
+    body.position.x += pushWorldX;
+    body.position.z += pushWorldZ;
+
+    const velAlongNormal = body.velocity.x * nx + body.velocity.z * nz;
+    if (velAlongNormal < 0) {
+      body.velocity.x -= velAlongNormal * nx;
+      body.velocity.z -= velAlongNormal * nz;
+    }
+  }
+
+  _resolveCircleVsRampXZ(body, ramp) {
+    const dxW = body.position.x - ramp.cx;
+    const dzW = body.position.z - ramp.cz;
+    const lx = dxW * ramp.cos - dzW * ramp.sin;
+    const lz = dxW * ramp.sin + dzW * ramp.cos;
+
+    if (Math.abs(lx) > ramp.halfW + body.radius || Math.abs(lz) > ramp.halfD + body.radius) {
+      return;
+    }
+
+    const t = THREE.MathUtils.clamp((lz + ramp.halfD) / (2 * ramp.halfD), 0, 1);
+    const surfaceY = ramp.baseY + t * ramp.height;
+    const thickness = ramp.thickness ?? 0.24;
+
+    // Só bloqueia horizontalmente quando o corpo está claramente abaixo da superfície (lado/baixo da rampa)
+    const isBelowSurface = body.position.y < surfaceY - 0.62;
+    const hitsSlabVertical =
+      body.position.y + body.height > surfaceY - thickness &&
+      body.position.y < surfaceY - 0.15;
+
+    if (!isBelowSurface || !hitsSlabVertical) return;
+
+    const closestX = Math.max(-ramp.halfW, Math.min(lx, ramp.halfW));
+    const closestZ = Math.max(-ramp.halfD, Math.min(lz, ramp.halfD));
+    const dx = lx - closestX;
+    const dz = lz - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq >= body.radius * body.radius) return;
+
+    let pushLocalX = 0;
+    let pushLocalZ = 0;
+    let nLocalX = 0;
+    let nLocalZ = 0;
+
+    if (distSq > 1e-8) {
+      const dist = Math.sqrt(distSq);
+      nLocalX = dx / dist;
+      nLocalZ = dz / dist;
+      const overlap = body.radius - dist;
+      pushLocalX = nLocalX * overlap;
+      pushLocalZ = nLocalZ * overlap;
+    } else {
+      const penLeft = lx + ramp.halfW;
+      const penRight = ramp.halfW - lx;
+      const penBack = lz + ramp.halfD;
+      const penFront = ramp.halfD - lz;
+      const minPen = Math.min(penLeft, penRight, penBack, penFront);
+      if (minPen === penLeft) {
+        pushLocalX = -(penLeft + body.radius);
+        nLocalX = -1;
+      } else if (minPen === penRight) {
+        pushLocalX = penRight + body.radius;
+        nLocalX = 1;
+      } else if (minPen === penBack) {
+        pushLocalZ = -(penBack + body.radius);
+        nLocalZ = -1;
+      } else {
+        pushLocalZ = penFront + body.radius;
+        nLocalZ = 1;
+      }
+    }
+
+    const pushWorldX = pushLocalX * ramp.cos + pushLocalZ * ramp.sin;
+    const pushWorldZ = -pushLocalX * ramp.sin + pushLocalZ * ramp.cos;
+    const nx = nLocalX * ramp.cos + nLocalZ * ramp.sin;
+    const nz = -nLocalX * ramp.sin + nLocalZ * ramp.cos;
+
+    body.position.x += pushWorldX;
+    body.position.z += pushWorldZ;
+
+    const velAlongNormal = body.velocity.x * nx + body.velocity.z * nz;
+    if (velAlongNormal < 0) {
+      body.velocity.x -= velAlongNormal * nx;
+      body.velocity.z -= velAlongNormal * nz;
     }
   }
 
@@ -183,6 +345,7 @@ export class CollisionSystem {
     const effectiveFloorY = Math.max(terrainY, floatFloorY);
 
     let landedY = -Infinity;
+    let landedOnStructure = false;
     let hitCeiling = false;
     let ceilingY = nextY;
 
@@ -197,19 +360,61 @@ export class CollisionSystem {
     if (colliders) {
       for (let i = 0; i < colliders.length; i++) {
         const col = colliders[i];
+
+        if (col.type === 'ramp') {
+          const dxW = body.position.x - col.cx;
+          const dzW = body.position.z - col.cz;
+          const lx = dxW * col.cos - dzW * col.sin;
+          const lz = dxW * col.sin + dzW * col.cos;
+
+          if (
+            Math.abs(lx) <= col.halfW + footRadius * 0.65 &&
+            Math.abs(lz) <= col.halfD + footRadius * 0.65
+          ) {
+            const t = THREE.MathUtils.clamp((lz + col.halfD) / (2 * col.halfD), 0, 1);
+            const surfaceY = col.baseY + t * col.height;
+            const thickness = col.thickness ?? 0.24;
+
+            const downSnap = body.isGrounded ? 0.58 : 0.08;
+            if (
+              body.velocity.y <= 0 &&
+              prevY >= surfaceY - 0.62 &&
+              nextY <= surfaceY + downSnap
+            ) {
+              if (surfaceY > landedY) {
+                landedY = surfaceY;
+                landedOnStructure = true;
+              }
+            }
+
+            if (
+              body.velocity.y > 0 &&
+              prevY + body.height <= surfaceY - thickness + 0.22 &&
+              nextY + body.height > surfaceY - thickness
+            ) {
+              hitCeiling = true;
+              ceilingY = Math.min(ceilingY, surfaceY - thickness - body.height);
+            }
+          }
+          continue;
+        }
+
         if (!this._overlapsFootprintXZ(body.position.x, body.position.z, footRadius, col)) {
           continue;
         }
 
-        // Aterrissagem ou permanência sobre o topo de arcos/estruturas
-        const groundSnap = body.isGrounded ? 0.06 : 0.0;
+        // Aterrissagem ou permanência sobre o topo de pisos, arcos e estruturas
+        const isFloor = Boolean(col.isFloor);
+        const stepUpTol = isFloor ? 0.38 : 0.14;
+        const groundSnap = body.isGrounded ? (isFloor ? 0.14 : 0.06) : (isFloor ? 0.04 : 0.0);
         if (
           body.velocity.y <= 0 &&
-          prevY >= col.maxY - 0.14 &&
+          prevY >= col.maxY - stepUpTol &&
           nextY <= col.maxY + groundSnap
         ) {
           if (col.maxY > landedY) {
             landedY = col.maxY;
+            landedOnStructure = true;
           }
         }
 
@@ -229,13 +434,16 @@ export class CollisionSystem {
       body.position.y = landedY;
       body.velocity.y = 0;
       body.isGrounded = true;
+      body.onStructure = landedOnStructure;
     } else if (hitCeiling) {
       body.position.y = ceilingY;
       body.velocity.y = 0;
       body.isGrounded = false;
+      body.onStructure = false;
     } else {
       body.position.y = nextY;
       body.isGrounded = false;
+      body.onStructure = false;
     }
 
     // Atualiza estado de água/flutuação do jogador
@@ -259,6 +467,18 @@ export class CollisionSystem {
       const closestZ = Math.max(col.minZ, Math.min(pz, col.maxZ));
       const dx = px - closestX;
       const dz = pz - closestZ;
+      return dx * dx + dz * dz < radius * radius;
+    }
+
+    if (col.type === 'obb') {
+      const dxW = px - col.cx;
+      const dzW = pz - col.cz;
+      const lx = dxW * col.cos - dzW * col.sin;
+      const lz = dxW * col.sin + dzW * col.cos;
+      const closestX = Math.max(-col.halfW, Math.min(lx, col.halfW));
+      const closestZ = Math.max(-col.halfD, Math.min(lz, col.halfD));
+      const dx = lx - closestX;
+      const dz = lz - closestZ;
       return dx * dx + dz * dz < radius * radius;
     }
 

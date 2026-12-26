@@ -60,6 +60,19 @@ export class SaveSystem {
         savedAt: Date.now(),
         inventory: state.inventory,
         harvestedIds: Array.isArray(state.harvestedIds) ? state.harvestedIds : [],
+        structures: Array.isArray(state.structures) ? state.structures : [],
+        health: Number.isFinite(state.health) ? state.health : 100,
+        hunger: Number.isFinite(state.hunger) ? state.hunger : 100,
+        respawnPoint:
+          state.respawnPoint &&
+          Number.isFinite(state.respawnPoint.x) &&
+          Number.isFinite(state.respawnPoint.z)
+            ? {
+                x: Number(state.respawnPoint.x),
+                y: Number(state.respawnPoint.y) || 0,
+                z: Number(state.respawnPoint.z),
+              }
+            : null,
         player: {
           x: Number(state.player?.x) || 0,
           z: Number(state.player?.z) || 8,
@@ -96,10 +109,44 @@ export class SaveSystem {
       const inventory =
         parsed.inventory && typeof parsed.inventory === 'object' ? parsed.inventory : null;
 
+      // Retrocompatível com saves da Fase 3 (defaults seguros se os campos não existirem)
+      const validStructureTypes = new Set(['wood_floor', 'wood_wall', 'wood_ramp', 'campfire']);
+      const structures = Array.isArray(parsed.structures)
+        ? parsed.structures.filter(
+            (s) =>
+              s &&
+              typeof s === 'object' &&
+              validStructureTypes.has(s.type) &&
+              Number.isFinite(Number(s.x)) &&
+              Number.isFinite(Number(s.y)) &&
+              Number.isFinite(Number(s.z))
+          )
+        : [];
+
+      const rawHealth = Number(parsed.health);
+      const rawHunger = Number(parsed.hunger);
+      const health = Number.isFinite(rawHealth) && rawHealth > 0 ? Math.min(100, rawHealth) : 100;
+      const hunger = Number.isFinite(rawHunger) ? Math.max(0, Math.min(100, rawHunger)) : 100;
+
+      const respawnPoint =
+        parsed.respawnPoint &&
+        Number.isFinite(Number(parsed.respawnPoint.x)) &&
+        Number.isFinite(Number(parsed.respawnPoint.z))
+          ? {
+              x: Number(parsed.respawnPoint.x),
+              y: Number(parsed.respawnPoint.y) || 0,
+              z: Number(parsed.respawnPoint.z),
+            }
+          : null;
+
       return {
         version: SAVE_VERSION,
         inventory,
         harvestedIds,
+        structures,
+        health,
+        hunger,
+        respawnPoint,
         player:
           Number.isFinite(px) && Number.isFinite(pz) ? { x: px, z: pz } : null,
         timeOfDay: Number.isFinite(timeOfDay)

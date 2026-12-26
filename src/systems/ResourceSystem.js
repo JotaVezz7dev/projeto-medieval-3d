@@ -29,6 +29,9 @@ const PARTICLE_COLORS = {
   wood: [new THREE.Color(0x8c5a30), new THREE.Color(0xb8844c), new THREE.Color(0x5e3a1e)],
   leaf: [new THREE.Color(0x58a642), new THREE.Color(0x7cc454), new THREE.Color(0xd64558)],
   stone: [new THREE.Color(0x8e959b), new THREE.Color(0xb2b8bd), new THREE.Color(0x697075)],
+  slime: [new THREE.Color(0x4de067), new THREE.Color(0x2fa848), new THREE.Color(0xb6ff8a)],
+  shadow: [new THREE.Color(0x261a3b), new THREE.Color(0x9b38ff), new THREE.Color(0xd64dff)],
+  build: [new THREE.Color(0xb8844c), new THREE.Color(0xd4a468), new THREE.Color(0x7c5029)],
 };
 
 function randomInt(min, max) {
@@ -164,6 +167,13 @@ export class ResourceSystem {
     this._hpBarTimer = 0;
     this._attackCooldown = 0;
     this._activeShakes.length = 0;
+  }
+
+  spawnBurst(x, y, z, paletteKeyOrArray, count = 8, speed = 3.2) {
+    const palette = Array.isArray(paletteKeyOrArray)
+      ? paletteKeyOrArray
+      : PARTICLE_COLORS[paletteKeyOrArray] || PARTICLE_COLORS.wood;
+    this._spawnBurst(x, y, z, palette, count, speed);
   }
 
   _spawnBurst(x, y, z, palette, count = 8, speed = 3.2) {
@@ -495,7 +505,15 @@ export class ResourceSystem {
     }
   }
 
-  update(delta, player, camera, input, isGameplayActive) {
+  tryHitFocused(player) {
+    if (!this.focusedHarvestable || this.focusedHarvestable.harvested) {
+      return false;
+    }
+    this._hitHarvestable(this.focusedHarvestable, player);
+    return true;
+  }
+
+  update(delta, player, camera, input, isGameplayActive, { handlePrimary = true } = {}) {
     this._updateParticles(delta);
     this._updateShakes(delta);
 
@@ -512,7 +530,9 @@ export class ResourceSystem {
 
     if (!isGameplayActive) {
       input.consumeInteractPress();
-      input.consumePrimaryAction();
+      if (handlePrimary) {
+        input.consumePrimaryAction();
+      }
       return;
     }
 
@@ -521,13 +541,15 @@ export class ResourceSystem {
       this._findTargets(player, camera);
     }
 
-    const wantsPrimary = input.consumePrimaryAction() || input.isPrimaryHeld();
-    if (wantsPrimary && this._attackCooldown <= 0) {
-      this._attackCooldown = ATTACK_COOLDOWN;
-      player.triggerSwing();
-      if (this.focusedHarvestable) {
-        this._hitHarvestable(this.focusedHarvestable, player);
-        this._findTargets(player, camera);
+    if (handlePrimary) {
+      const wantsPrimary = input.consumePrimaryAction() || input.isPrimaryHeld();
+      if (wantsPrimary && this._attackCooldown <= 0) {
+        this._attackCooldown = ATTACK_COOLDOWN;
+        player.triggerSwing();
+        if (this.focusedHarvestable) {
+          this._hitHarvestable(this.focusedHarvestable, player);
+          this._findTargets(player, camera);
+        }
       }
     }
   }

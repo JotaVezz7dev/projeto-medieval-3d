@@ -149,27 +149,59 @@ export class ThirdPersonCamera {
 
     const margin = 0.24;
 
-    // Raycast analítico contra caixas (muros/ruínas/plataformas) para evitar câmera dentro de blocos
+    // Raycast analítico contra caixas (muros/ruínas) e OBBs (paredes construídas)
     for (let i = 0; i < colliders.length; i++) {
       const col = colliders[i];
-      if (col.type !== 'box') continue;
-      // Ignora degraus muito baixos abaixo da linha da cintura
-      if (col.maxY < 1.1) continue;
 
-      const hit = this._intersectRayAABB(
-        origin,
-        dir,
-        col.minX - margin,
-        col.maxX + margin,
-        col.minY - margin,
-        col.maxY + margin,
-        col.minZ - margin,
-        col.maxZ + margin,
-        bestDist
-      );
+      if (col.type === 'box') {
+        if (col.maxY - col.minY < 1.1) continue;
 
-      if (hit !== null && hit < bestDist) {
-        bestDist = hit;
+        const hit = this._intersectRayAABB(
+          origin,
+          dir,
+          col.minX - margin,
+          col.maxX + margin,
+          col.minY - margin,
+          col.maxY + margin,
+          col.minZ - margin,
+          col.maxZ + margin,
+          bestDist
+        );
+
+        if (hit !== null && hit < bestDist) {
+          bestDist = hit;
+        }
+      } else if (col.type === 'obb') {
+        if (col.blockCamera === false || col.maxY - col.minY < 1.1) continue;
+
+        const oxW = origin.x - col.cx;
+        const ozW = origin.z - col.cz;
+        const localOrigin = {
+          x: oxW * col.cos - ozW * col.sin,
+          y: origin.y,
+          z: oxW * col.sin + ozW * col.cos,
+        };
+        const localDir = {
+          x: dir.x * col.cos - dir.z * col.sin,
+          y: dir.y,
+          z: dir.x * col.sin + dir.z * col.cos,
+        };
+
+        const hit = this._intersectRayAABB(
+          localOrigin,
+          localDir,
+          -col.halfW - margin,
+          col.halfW + margin,
+          col.minY - margin,
+          col.maxY + margin,
+          -col.halfD - margin,
+          col.halfD + margin,
+          bestDist
+        );
+
+        if (hit !== null && hit < bestDist) {
+          bestDist = hit;
+        }
       }
     }
 

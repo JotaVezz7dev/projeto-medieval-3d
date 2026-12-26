@@ -40,14 +40,29 @@ body {
   z-index: 10;
 }
 
-#world-info {
+#top-left-hud {
   position: absolute;
   top: 16px;
   left: 18px;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+#damage-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, rgba(180, 20, 20, 0) 48%, rgba(215, 36, 36, 0.72) 100%);
+  opacity: 0;
+  transition: opacity 0.08s linear;
+}
+
+#world-info {
+  display: flex;
+  flex-direction: column;
   gap: 3px;
-  min-width: 158px;
+  min-width: 172px;
   padding: 8px 12px;
   border-radius: 10px;
   background: rgba(18, 25, 33, 0.58);
@@ -56,6 +71,102 @@ body {
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
   color: #efe6d2;
+}
+
+#vitals-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 172px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(18, 25, 33, 0.62);
+  border: 1px solid rgba(235, 219, 178, 0.22);
+  backdrop-filter: blur(6px);
+  font-variant-numeric: tabular-nums;
+}
+
+.vital-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.vital-icon {
+  width: 14px;
+  height: 14px;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.vital-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.vital-icon-hp {
+  color: #ee5c5c;
+}
+
+.vital-icon-food {
+  color: #e8a445;
+}
+
+.vital-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.vital-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  transition: transform 0.12s ease;
+}
+
+#health-fill {
+  background: linear-gradient(90deg, #c93b3b 0%, #f06e63 100%);
+}
+
+#hunger-fill {
+  background: linear-gradient(90deg, #cc7a2b 0%, #f2bc57 100%);
+}
+
+.vital-row[data-low='true'] .vital-num {
+  color: #ff8e80;
+}
+
+.vital-num {
+  min-width: 24px;
+  text-align: right;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #f3e8d0;
+}
+
+#build-hint {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(16, 22, 30, 0.72);
+  border: 1px solid rgba(91, 227, 146, 0.42);
+  backdrop-filter: blur(6px);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #e6fceb;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+
+#build-hint.hidden {
+  display: none;
+}
+
+#build-hint kbd {
+  padding: 1px 5px;
+  font-size: 0.65rem;
 }
 
 .info-row {
@@ -280,6 +391,14 @@ body {
   background: linear-gradient(90deg, #d97b38 0%, #f2c15a 100%);
   transform-origin: left center;
   transition: transform 0.12s ease;
+}
+
+#target-hp-bar[data-kind='enemy'] {
+  border-color: rgba(235, 94, 94, 0.55);
+}
+
+#target-hp-bar[data-kind='enemy'] #target-hp-fill {
+  background: linear-gradient(90deg, #b82936 0%, #f05a5a 100%);
 }
 
 /* Toasts Empilháveis (Canto Inferior Esquerdo) */
@@ -725,6 +844,95 @@ body {
   background: linear-gradient(90deg, #c94747 0%, #e66e5c 100%);
 }
 
+/* Overlay de Morte / Respawn */
+#death-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at center, rgba(64, 12, 12, 0.52) 0%, rgba(16, 6, 8, 0.84) 100%);
+  backdrop-filter: blur(6px);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+
+#death-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.death-card {
+  max-width: 390px;
+  width: 100%;
+  padding: 30px 28px;
+  border-radius: 16px;
+  background: rgba(28, 16, 18, 0.92);
+  border: 1px solid rgba(230, 104, 94, 0.48);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+  text-align: center;
+}
+
+.death-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: rgba(218, 72, 62, 0.22);
+  border: 1px solid rgba(236, 102, 92, 0.5);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffb8b0;
+}
+
+#death-title {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: #fff2f0;
+  margin-bottom: 10px;
+}
+
+#death-cause {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #ffaaa0;
+  margin-bottom: 6px;
+}
+
+#death-respawn-info {
+  font-size: 0.82rem;
+  color: rgba(242, 224, 220, 0.78);
+  margin-bottom: 22px;
+}
+
+#respawn-btn {
+  width: 100%;
+  padding: 11px 18px;
+  border: 1px solid rgba(238, 134, 122, 0.65);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #cf4a3e 0%, #9f2d24 100%);
+  color: #fff7f5;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.14s ease, transform 0.1s ease;
+}
+
+#respawn-btn:hover {
+  filter: brightness(1.1);
+}
+
+#respawn-btn:active {
+  transform: scale(0.985);
+}
+
 /* Overlay Inicial / Pausa */
 #overlay {
   position: fixed;
@@ -1016,22 +1224,51 @@ kbd {
 
 .dbg-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
   padding: 8px 14px 0;
 }
 
 .dbg-tab-btn {
-  padding: 6px 8px;
+  padding: 6px 5px;
   border-radius: 8px;
   border: 1px solid rgba(235, 216, 173, 0.2);
   background: rgba(255, 255, 255, 0.04);
   color: rgba(244, 236, 218, 0.72);
   font-family: inherit;
-  font-size: 0.73rem;
+  font-size: 0.68rem;
   font-weight: 700;
+  line-height: 1.15;
   cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.dbg-footer.hidden {
+  display: none;
+}
+
+.dbg-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 7px 10px;
+  background: rgba(10, 15, 21, 0.55);
+  border-bottom: 1px solid rgba(235, 216, 173, 0.13);
+  font-variant-numeric: tabular-nums;
+}
+
+.dbg-stats .dbg-stat-divider {
+  display: none;
+}
+
+.dbg-stats .dbg-stat-label {
+  font-size: 0.54rem;
+  white-space: nowrap;
+}
+
+.dbg-stats .dbg-stat-value {
+  font-size: 0.74rem;
 }
 
 .dbg-tab-btn:hover {

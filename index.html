@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Mundo Medieval 3D — Fase 3</title>
+    <title>Mundo Medieval 3D — Fase 4A</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
@@ -11,18 +11,43 @@
 
     <!-- HUD Minimalista -->
     <div id="hud" aria-live="polite">
-      <div id="world-info" aria-label="Informações do mundo">
-        <div class="info-row">
-          <span class="info-label">Hora</span>
-          <span id="hud-time" class="info-value">09:00</span>
+      <div id="damage-vignette" aria-hidden="true"></div>
+
+      <div id="top-left-hud">
+        <div id="world-info" aria-label="Informações do mundo">
+          <div class="info-row">
+            <span class="info-label">Hora</span>
+            <span id="hud-time" class="info-value">09:00</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Bioma</span>
+            <span id="hud-biome" class="info-value">Campina</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Pos</span>
+            <span id="hud-coords" class="info-value">X: 0, Z: 8</span>
+          </div>
         </div>
-        <div class="info-row">
-          <span class="info-label">Bioma</span>
-          <span id="hud-biome" class="info-value">Campina</span>
-        </div>
-        <div class="info-row">
-          <span class="info-label">Pos</span>
-          <span id="hud-coords" class="info-value">X: 0, Z: 8</span>
+
+        <div id="vitals-panel" aria-label="Vida e Fome">
+          <div id="vital-health" class="vital-row" data-low="false">
+            <span class="vital-icon vital-icon-hp" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            </span>
+            <div class="vital-track">
+              <div id="health-fill" class="vital-fill"></div>
+            </div>
+            <span id="health-value" class="vital-num">100</span>
+          </div>
+          <div id="vital-hunger" class="vital-row" data-low="false">
+            <span class="vital-icon vital-icon-food" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/></svg>
+            </span>
+            <div class="vital-track">
+              <div id="hunger-fill" class="vital-fill"></div>
+            </div>
+            <span id="hunger-value" class="vital-num">100</span>
+          </div>
         </div>
       </div>
 
@@ -50,6 +75,9 @@
 
       <!-- Nome do item equipado + Hotbar (6 slots) -->
       <div id="hotbar-wrapper">
+        <div id="build-hint" class="hidden" aria-hidden="true">
+          <kbd>Clique Esq.</kbd> Construir • <kbd>Q / Dir.</kbd> Girar • <kbd>X</kbd> Desmontar
+        </div>
         <div id="equipped-label" aria-live="off"></div>
         <div id="hotbar" role="toolbar" aria-label="Barra rápida de itens"></div>
       </div>
@@ -94,12 +122,23 @@
       </div>
     </div>
 
+    <!-- Overlay de Morte / Respawn -->
+    <div id="death-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="death-title" aria-hidden="true">
+      <div class="death-card">
+        <span class="death-badge">Derrota</span>
+        <h2 id="death-title">Você caiu em combate</h2>
+        <p id="death-cause">Causa: Ferimentos</p>
+        <p id="death-respawn-info">Você renascerá próximo ao marco inicial.</p>
+        <button id="respawn-btn" type="button">Renascer</button>
+      </div>
+    </div>
+
     <!-- Overlay Inicial / Pausa -->
     <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-cta">
       <div class="overlay-card">
-        <span class="phase-badge">Fase 3 • Sobrevivência &amp; Crafting</span>
+        <span class="phase-badge">Fase 4A • Construção, Sobrevivência &amp; Combate</span>
         <h1 id="overlay-cta">Clique para Jogar</h1>
-        <p id="overlay-subtitle">Colete recursos, fabrique ferramentas, acenda sua tocha e explore o mundo infinito.</p>
+        <p id="overlay-subtitle">Construa seu abrigo, gerencie vida e fome, forje a Espada de Pedra e enfrente criaturas diurnas e noturnas.</p>
 
         <div class="controls-grid">
           <div class="control-row">
@@ -111,12 +150,16 @@
             <span class="desc">Câmera, correr e pular</span>
           </div>
           <div class="control-row">
-            <span class="keys"><kbd>E</kbd></span>
-            <span class="desc">Coletar gravetos, pedras e arbustos</span>
+            <span class="keys"><kbd>E</kbd> / <kbd>F</kbd></span>
+            <span class="desc">Coletar / Comer comida rápida</span>
           </div>
           <div class="control-row">
             <span class="keys"><kbd>Clique Esq.</kbd></span>
-            <span class="desc">Cortar árvores e minerar rochas</span>
+            <span class="desc">Atacar, cortar, minerar ou construir</span>
+          </div>
+          <div class="control-row">
+            <span class="keys"><kbd>Q</kbd> / <kbd>Clique Dir.</kbd> / <kbd>X</kbd></span>
+            <span class="desc">Girar peça / Desmontar estrutura</span>
           </div>
           <div class="control-row">
             <span class="keys"><kbd>1</kbd>–<kbd>6</kbd> ou <kbd>Scroll</kbd></span>
@@ -127,12 +170,8 @@
             <span class="desc">Abrir Mochila &amp; Crafting</span>
           </div>
           <div class="control-row">
-            <span class="keys"><kbd>T</kbd> / <kbd>G</kbd></span>
-            <span class="desc">Avançar hora (+2h) / Debugger</span>
-          </div>
-          <div class="control-row">
-            <span class="keys"><kbd>ESC</kbd></span>
-            <span class="desc">Pausar / fechar menus</span>
+            <span class="keys"><kbd>T</kbd> / <kbd>G</kbd> / <kbd>ESC</kbd></span>
+            <span class="desc">Hora (+2h) / Debugger / Pausar</span>
           </div>
         </div>
 

@@ -5,12 +5,27 @@ export class HUD {
   constructor(onPlayRequested, options = {}) {
     this.onRequestCloseInventory = options.onRequestCloseInventory || (() => {});
     this.onResetSaveRequested = options.onResetSaveRequested || (() => {});
+    this.onRespawnRequested = options.onRespawnRequested || (() => {});
 
     this.overlay = document.getElementById('overlay');
     this.overlayCta = document.getElementById('overlay-cta');
     this.overlaySubtitle = document.getElementById('overlay-subtitle');
     this.playButton = document.getElementById('play-button');
     this.resetSaveBtn = document.getElementById('reset-save-btn');
+
+    this.deathOverlay = document.getElementById('death-overlay');
+    this.deathCauseEl = document.getElementById('death-cause');
+    this.deathRespawnInfoEl = document.getElementById('death-respawn-info');
+    this.respawnBtn = document.getElementById('respawn-btn');
+
+    this.damageVignetteEl = document.getElementById('damage-vignette');
+    this.vitalHealthRow = document.getElementById('vital-health');
+    this.vitalHungerRow = document.getElementById('vital-hunger');
+    this.healthFillEl = document.getElementById('health-fill');
+    this.hungerFillEl = document.getElementById('hunger-fill');
+    this.healthValueEl = document.getElementById('health-value');
+    this.hungerValueEl = document.getElementById('hunger-value');
+    this.buildHintEl = document.getElementById('build-hint');
 
     this.fpsCounter = document.getElementById('fps-counter');
     this.timeEl = document.getElementById('hud-time');
@@ -44,8 +59,14 @@ export class HUD {
     this._isPointerLocked = false;
     this._isDebuggerOpen = false;
     this._isInventoryOpen = false;
+    this._isDeathOpen = false;
     this._relockTimer = null;
     this._resetConfirmTimer = null;
+
+    this._lastHealthText = '';
+    this._lastHungerText = '';
+    this._lastDamageFlash = -1;
+    this._lastBuildHintVisible = null;
 
     this._fpsFrames = 0;
     this._fpsElapsed = 0;
@@ -114,6 +135,22 @@ export class HUD {
         this.onRequestCloseInventory();
       });
     }
+
+    if (this.deathOverlay) {
+      this.deathOverlay.addEventListener('click', (event) => event.stopPropagation());
+      this.deathOverlay.addEventListener('mousedown', (event) => event.stopPropagation());
+    }
+
+    if (this.respawnBtn) {
+      this.respawnBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this.onRespawnRequested();
+      });
+    }
+  }
+
+  get isDeathOpen() {
+    return this._isDeathOpen;
   }
 
   get hasPlayedOnce() {
@@ -451,6 +488,11 @@ export class HUD {
   }
 
   _showPauseOrWelcomeOverlay() {
+    if (this._isDeathOpen) {
+      this.overlay.classList.add('hidden');
+      return;
+    }
+
     if (this._hasPlayedOnce) {
       this.overlayCta.textContent = 'Jogo Pausado';
       this.overlaySubtitle.textContent =
@@ -459,6 +501,76 @@ export class HUD {
     }
 
     this.overlay.classList.remove('hidden');
+  }
+
+  setDeathOpen(isDead, cause = '', hasCampfireRespawn = false) {
+    this._isDeathOpen = Boolean(isDead);
+    if (!this.deathOverlay) return;
+
+    if (this._isDeathOpen) {
+      this.overlay.classList.add('hidden');
+      this.inventoryModal?.classList.add('hidden');
+      if (this.deathCauseEl) {
+        this.deathCauseEl.textContent = `Causa: ${cause || 'Ferimentos'}`;
+      }
+      if (this.deathRespawnInfoEl) {
+        this.deathRespawnInfoEl.textContent = hasCampfireRespawn
+          ? 'Você renascerá próximo à sua última fogueira construída (inventário e estruturas mantidos).'
+          : 'Você renascerá no marco inicial (inventário e estruturas mantidos).';
+      }
+      this.deathOverlay.classList.remove('hidden');
+      this.deathOverlay.setAttribute('aria-hidden', 'false');
+    } else {
+      this.deathOverlay.classList.add('hidden');
+      this.deathOverlay.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  updateVitals(health, maxHealth, hunger, maxHunger, godMode = false) {
+    const hpRatio = Math.max(0, Math.min(1, health / Math.max(1, maxHealth)));
+    const foodRatio = Math.max(0, Math.min(1, hunger / Math.max(1, maxHunger)));
+
+    if (this.healthFillEl) {
+      this.healthFillEl.style.transform = `scaleX(${hpRatio.toFixed(4)})`;
+    }
+    if (this.hungerFillEl) {
+      this.hungerFillEl.style.transform = `scaleX(${foodRatio.toFixed(4)})`;
+    }
+
+    const hpText = godMode ? '∞' : String(Math.ceil(health));
+    const foodText = godMode ? '∞' : String(Math.ceil(hunger));
+    if (this.healthValueEl && hpText !== this._lastHealthText) {
+      this._lastHealthText = hpText;
+      this.healthValueEl.textContent = hpText;
+    }
+    if (this.hungerValueEl && foodText !== this._lastHungerText) {
+      this._lastHungerText = foodText;
+      this.hungerValueEl.textContent = foodText;
+    }
+
+    if (this.vitalHealthRow) {
+      this.vitalHealthRow.dataset.low = !godMode && hpRatio <= 0.25 ? 'true' : 'false';
+    }
+    if (this.vitalHungerRow) {
+      this.vitalHungerRow.dataset.low = !godMode && foodRatio <= 0.25 ? 'true' : 'false';
+    }
+  }
+
+  updateDamageFlash(intensity) {
+    if (!this.damageVignetteEl) return;
+    const clamped = Math.max(0, Math.min(1, intensity));
+    if (Math.abs(clamped - this._lastDamageFlash) < 0.01) return;
+    this._lastDamageFlash = clamped;
+    this.damageVignetteEl.style.opacity = (clamped * 0.72).toFixed(3);
+  }
+
+  updateBuildModeHint(isBuildMode) {
+    if (!this.buildHintEl) return;
+    const show = Boolean(isBuildMode) && this._isPointerLocked && !this._isInventoryOpen && !this._isDebuggerOpen && !this._isDeathOpen;
+    if (show === this._lastBuildHintVisible) return;
+    this._lastBuildHintVisible = show;
+    this.buildHintEl.classList.toggle('hidden', !show);
+    this.buildHintEl.setAttribute('aria-hidden', show ? 'false' : 'true');
   }
 
   setPointerLocked(isLocked) {
@@ -475,8 +587,8 @@ export class HUD {
       return;
     }
 
-    // Se o cursor foi liberado para usar o Painel Debugger (G) ou Inventário (R/Tab), não mostra pausa
-    if (this._isDebuggerOpen || this._isInventoryOpen) {
+    // Se o cursor foi liberado para usar o Painel Debugger (G), Inventário (R/Tab) ou Tela de Morte, não mostra pausa
+    if (this._isDebuggerOpen || this._isInventoryOpen || this._isDeathOpen) {
       this.overlay.classList.add('hidden');
       return;
     }
@@ -507,13 +619,14 @@ export class HUD {
 
   updateTargetHp(hpInfo) {
     if (!this.targetHpBarEl) return;
-    if (!hpInfo || this._isInventoryOpen) {
+    if (!hpInfo || this._isInventoryOpen || this._isDeathOpen) {
       this.targetHpBarEl.classList.add('hidden');
       this.targetHpBarEl.setAttribute('aria-hidden', 'true');
       return;
     }
 
     const ratio = Math.max(0, Math.min(1, hpInfo.hp / Math.max(1, hpInfo.maxHp)));
+    this.targetHpBarEl.dataset.kind = hpInfo.kind || 'resource';
     this.targetHpNameEl.textContent = hpInfo.name;
     this.targetHpValueEl.textContent = `${hpInfo.hp} / ${hpInfo.maxHp}`;
     this.targetHpFillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;

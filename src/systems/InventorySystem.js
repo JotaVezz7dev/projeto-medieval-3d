@@ -105,9 +105,13 @@ export class InventorySystem {
     let remaining = Math.floor(count);
     const maxStack = def.stackable ? def.maxStack : 1;
 
-    const containers = preferHotbar || def.category === 'tool'
-      ? [this.hotbar, this.backpack]
-      : [this.hotbar, this.backpack];
+    const containers =
+      preferHotbar ||
+      def.category === 'tool' ||
+      def.category === 'weapon' ||
+      def.category === 'placeable'
+        ? [this.hotbar, this.backpack]
+        : [this.hotbar, this.backpack];
 
     // 1. Empilha em slots já existentes
     if (def.stackable) {
@@ -169,6 +173,58 @@ export class InventorySystem {
       }
     }
 
+    this._notifyChange();
+    return true;
+  }
+
+  removeFromHotbarSlot(index, count = 1) {
+    if (index < 0 || index >= HOTBAR_SIZE || count <= 0) return false;
+    const slot = this.hotbar[index];
+    if (!slot || slot.count < count) return false;
+    slot.count -= Math.floor(count);
+    if (slot.count <= 0) {
+      this.hotbar[index] = null;
+    }
+    this._notifyChange();
+    return true;
+  }
+
+  findFirstConsumable() {
+    const sel = this.hotbar[this.selectedHotbarIndex];
+    if (sel) {
+      const def = getItem(sel.itemId);
+      if (def && def.category === 'consumable') {
+        return { container: 'hotbar', index: this.selectedHotbarIndex, itemId: sel.itemId, def };
+      }
+    }
+    for (let i = 0; i < HOTBAR_SIZE; i++) {
+      const slot = this.hotbar[i];
+      if (!slot) continue;
+      const def = getItem(slot.itemId);
+      if (def && def.category === 'consumable') {
+        return { container: 'hotbar', index: i, itemId: slot.itemId, def };
+      }
+    }
+    for (let i = 0; i < BACKPACK_SIZE; i++) {
+      const slot = this.backpack[i];
+      if (!slot) continue;
+      const def = getItem(slot.itemId);
+      if (def && def.category === 'consumable') {
+        return { container: 'backpack', index: i, itemId: slot.itemId, def };
+      }
+    }
+    return null;
+  }
+
+  removeFromSlot(containerName, index, count = 1) {
+    const container = this._getContainer(containerName);
+    if (!container || index < 0 || index >= container.length || count <= 0) return false;
+    const slot = container[index];
+    if (!slot || slot.count < count) return false;
+    slot.count -= Math.floor(count);
+    if (slot.count <= 0) {
+      container[index] = null;
+    }
     this._notifyChange();
     return true;
   }

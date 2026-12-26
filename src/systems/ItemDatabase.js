@@ -1,7 +1,8 @@
-// Fonte única de definição para todos os itens e receitas de crafting da Fase 3.
+// Fonte única de definição para todos os itens e receitas de crafting (Fases 3 e 4A).
 
-export const RESOURCE_ITEM_IDS = ['wood', 'stone', 'stick', 'fiber', 'berry'];
-export const TOOL_ITEM_IDS = ['stone_axe', 'stone_pickaxe', 'torch'];
+export const RESOURCE_ITEM_IDS = ['wood', 'stone', 'stick', 'fiber', 'berry', 'essence'];
+export const TOOL_ITEM_IDS = ['stone_axe', 'stone_pickaxe', 'stone_sword', 'torch'];
+export const BUILD_ITEM_IDS = ['wood_floor', 'wood_wall', 'wood_ramp', 'campfire_kit'];
 
 const ICONS = {
   wood: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -67,6 +68,37 @@ const ICONS = {
     <path d="M16 5.5C20 9.2 21.4 12.8 19.6 16C18.3 18.2 13.7 18.2 12.4 16C10.6 12.8 12 9.2 16 5.5Z" fill="#FF8429" stroke="#9B3008" stroke-width="1.4"/>
     <path d="M16 10.2C17.8 12.2 18.2 14 17.2 15.5C16.5 16.5 15.5 16.5 14.8 15.5C13.8 14 14.2 12.2 16 10.2Z" fill="#FFE873"/>
   </svg>`,
+  wood_floor: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M4.5 16L16 9.5L27.5 16L16 22.5L4.5 16Z" fill="#B6824C" stroke="#3E2410" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M4.5 16V19.6L16 26L27.5 19.6V16L16 22.5L4.5 16Z" fill="#7D4F28" stroke="#3E2410" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M8.3 13.9L19.8 20.3M12.2 11.7L23.7 18.2" stroke="#5E3818" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M16 22.5V26" stroke="#3E2410" stroke-width="1.3"/>
+  </svg>`,
+  wood_wall: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect x="6" y="6.5" width="20" height="19" rx="1.6" fill="#9E6B3B" stroke="#3E2410" stroke-width="1.6"/>
+    <path d="M11 6.5V25.5M16 6.5V25.5M21 6.5V25.5" stroke="#5E3818" stroke-width="1.3"/>
+    <rect x="5" y="10" width="22" height="3" rx="0.8" fill="#B98752" stroke="#3E2410" stroke-width="1.2"/>
+    <rect x="5" y="19" width="22" height="3" rx="0.8" fill="#7F5129" stroke="#3E2410" stroke-width="1.2"/>
+  </svg>`,
+  wood_ramp: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M5 23.5L23.5 8.5L27 11L27 23.5H5Z" fill="#7D4F28" stroke="#3E2410" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M5 23.5L20 7.5L26.5 10L11 23.5H5Z" fill="#BA8852" stroke="#3E2410" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M9.5 19L16 21.3M13.5 14.8L20 17.2M17.2 10.8L23.5 13.1" stroke="#5E3818" stroke-width="1.3" stroke-linecap="round"/>
+  </svg>`,
+  stone_sword: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M25.5 6.5L19.5 6L10.5 15L14.5 19L23.5 10L25.5 6.5Z" fill="#A6ADB3" stroke="#31373D" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M25.5 6.5L12.6 17.1" stroke="#DDE3E8" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M9.5 13.8L18.2 22.5" stroke="#4F565C" stroke-width="4" stroke-linecap="round"/>
+    <path d="M9.5 13.8L18.2 22.5" stroke="#7A8289" stroke-width="2" stroke-linecap="round"/>
+    <path d="M12.5 19.5L7.5 24.5" stroke="#3B210E" stroke-width="4.6" stroke-linecap="round"/>
+    <path d="M12.5 19.5L7.5 24.5" stroke="#8C5B32" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="6.5" cy="25.5" r="2.1" fill="#8C9399" stroke="#31373D" stroke-width="1.2"/>
+  </svg>`,
+  essence: `<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M16 4.5C18.8 9.2 23.5 12.2 23.5 18C23.5 22.8 20.1 26.5 16 26.5C11.9 26.5 8.5 22.8 8.5 18C8.5 12.8 13.2 9.4 16 4.5Z" fill="#6F28A8" stroke="#280D40" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M16 10.5C17.8 13.2 20 15 20 18.2C20 21 18.2 23.2 16 23.2C13.8 23.2 12 21 12 18.2C12 15.2 14.2 13.2 16 10.5Z" fill="#C45CFF"/>
+    <circle cx="15" cy="17.8" r="2" fill="#F6D6FF"/>
+  </svg>`,
 };
 
 export const ITEMS = {
@@ -117,8 +149,20 @@ export const ITEMS = {
     stackable: true,
     maxStack: 99,
     equipable: false,
+    hungerRestore: 22,
+    healthRestore: 8,
     icon: ICONS.berry,
-    description: 'Frutas silvestres colhidas em arbustos.',
+    description: 'Frutas silvestres nutritivas. Restaura +22 Fome e +8 Vida (Clique Esq. ou tecla F).',
+  },
+  essence: {
+    id: 'essence',
+    name: 'Essência Sombria',
+    category: 'resource',
+    stackable: true,
+    maxStack: 99,
+    equipable: false,
+    icon: ICONS.essence,
+    description: 'Fragmento arcano deixado por Sombras Noturnas. Útil em receitas avançadas futuras.',
   },
   stone_axe: {
     id: 'stone_axe',
@@ -128,12 +172,13 @@ export const ITEMS = {
     maxStack: 1,
     equipable: true,
     toolType: 'axe',
+    attackDamage: 18,
     damageMultipliers: {
       tree: 3.5,
       rock: 1.0,
     },
     icon: ICONS.stone_axe,
-    description: 'Corta árvores muito mais rápido (3.5× dano).',
+    description: 'Corta árvores muito mais rápido (3.5× dano). Dano em combate: 18.',
   },
   stone_pickaxe: {
     id: 'stone_pickaxe',
@@ -143,12 +188,29 @@ export const ITEMS = {
     maxStack: 1,
     equipable: true,
     toolType: 'pickaxe',
+    attackDamage: 18,
     damageMultipliers: {
       rock: 3.5,
       tree: 1.0,
     },
     icon: ICONS.stone_pickaxe,
-    description: 'Minera rochas muito mais rápido (3.5× dano).',
+    description: 'Minera rochas muito mais rápido (3.5× dano). Dano em combate: 18.',
+  },
+  stone_sword: {
+    id: 'stone_sword',
+    name: 'Espada de Pedra',
+    category: 'weapon',
+    stackable: false,
+    maxStack: 1,
+    equipable: true,
+    toolType: 'sword',
+    attackDamage: 34,
+    damageMultipliers: {
+      tree: 1.0,
+      rock: 1.0,
+    },
+    icon: ICONS.stone_sword,
+    description: 'Lâmina ágil forjada em pedra. Causa alto dano em inimigos (34).',
   },
   torch: {
     id: 'torch',
@@ -158,6 +220,7 @@ export const ITEMS = {
     maxStack: 1,
     equipable: true,
     toolType: 'torch',
+    attackDamage: 12,
     icon: ICONS.torch,
     description: 'Ilumina o caminho, árvores e grama ao redor durante a noite.',
   },
@@ -165,11 +228,45 @@ export const ITEMS = {
     id: 'campfire_kit',
     name: 'Kit de Fogueira',
     category: 'placeable',
+    buildType: 'campfire',
     stackable: true,
     maxStack: 10,
     equipable: false,
     icon: ICONS.campfire_kit,
-    description: 'Conjunto pronto para montar uma fogueira (posicionamento na Fase 4).',
+    description: 'Constrói uma fogueira que ilumina a noite, regenera vida (+4 HP/s) e define seu respawn.',
+  },
+  wood_floor: {
+    id: 'wood_floor',
+    name: 'Piso de Madeira',
+    category: 'placeable',
+    buildType: 'wood_floor',
+    stackable: true,
+    maxStack: 25,
+    equipable: false,
+    icon: ICONS.wood_floor,
+    description: 'Plataforma modular (3m × 3m) com encaixe magnético para construir bases.',
+  },
+  wood_wall: {
+    id: 'wood_wall',
+    name: 'Parede de Madeira',
+    category: 'placeable',
+    buildType: 'wood_wall',
+    stackable: true,
+    maxStack: 25,
+    equipable: false,
+    icon: ICONS.wood_wall,
+    description: 'Parede resistente (3m × 2.6m) que encaixa nas bordas dos pisos.',
+  },
+  wood_ramp: {
+    id: 'wood_ramp',
+    name: 'Rampa de Madeira',
+    category: 'placeable',
+    buildType: 'wood_ramp',
+    stackable: true,
+    maxStack: 25,
+    equipable: false,
+    icon: ICONS.wood_ramp,
+    description: 'Rampa inclinada (3m) para ligar o terreno a pisos e andares superiores.',
   },
 };
 
@@ -195,6 +292,15 @@ export const RECIPES = [
     ],
   },
   {
+    id: 'stone_sword',
+    output: { itemId: 'stone_sword', count: 1 },
+    ingredients: [
+      { itemId: 'stick', count: 1 },
+      { itemId: 'stone', count: 3 },
+      { itemId: 'fiber', count: 2 },
+    ],
+  },
+  {
     id: 'torch',
     output: { itemId: 'torch', count: 1 },
     ingredients: [
@@ -209,6 +315,29 @@ export const RECIPES = [
     ingredients: [
       { itemId: 'wood', count: 4 },
       { itemId: 'stone', count: 3 },
+    ],
+  },
+  {
+    id: 'wood_floor',
+    output: { itemId: 'wood_floor', count: 1 },
+    ingredients: [
+      { itemId: 'wood', count: 3 },
+    ],
+  },
+  {
+    id: 'wood_wall',
+    output: { itemId: 'wood_wall', count: 1 },
+    ingredients: [
+      { itemId: 'wood', count: 3 },
+      { itemId: 'stick', count: 1 },
+    ],
+  },
+  {
+    id: 'wood_ramp',
+    output: { itemId: 'wood_ramp', count: 1 },
+    ingredients: [
+      { itemId: 'wood', count: 4 },
+      { itemId: 'fiber', count: 1 },
     ],
   },
 ];

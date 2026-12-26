@@ -9,6 +9,7 @@ export class Player {
     this.radius = 0.42;
     this.height = 1.82;
     this.isGrounded = true;
+    this.onStructure = false;
     this.inWater = false;
     this.isSwimming = false;
     this.waterDepth = 0;
@@ -35,6 +36,7 @@ export class Player {
     this._regenDelayTimer = 0;
     this.isExhausted = false;
     this.isSprinting = false;
+    this.infiniteStamina = false;
 
     // Estado de animação
     this.facingAngle = Math.PI;
@@ -45,6 +47,9 @@ export class Player {
     this.equippedItemId = null;
     this._swingTimer = 0;
     this._swingDuration = 0.34;
+    this._swingStyle = 'chop';
+    this._eatTimer = 0;
+    this._eatDuration = 0.38;
     this._torchTime = 0;
     this._torchWorldPos = new THREE.Vector3();
     this._toolModels = {};
@@ -342,6 +347,70 @@ export class Player {
     this.handSocket.add(pickGroup);
     this._toolModels.stone_pickaxe = pickGroup;
 
+    // Espada de Pedra medieval low-poly
+    const swordGroup = new THREE.Group();
+    swordGroup.rotation.x = Math.PI * 0.45;
+    const swordPommel = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.055, 0),
+      stoneBladeMat
+    );
+    swordPommel.position.set(0, -0.06, 0);
+    swordGroup.add(swordPommel);
+
+    const swordGrip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.032, 0.24, 6),
+      woodHandleMat
+    );
+    swordGrip.position.set(0, 0.07, 0);
+    swordGroup.add(swordGrip);
+
+    const swordWrap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.034, 0.034, 0.08, 6),
+      wrapMat
+    );
+    swordWrap.position.set(0, 0.06, 0);
+    swordGroup.add(swordWrap);
+
+    const swordGuard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.055, 0.075),
+      stoneBladeMat
+    );
+    swordGuard.position.set(0, 0.2, 0);
+    swordGroup.add(swordGuard);
+
+    const swordBladeBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.115, 0.62, 0.032),
+      stoneBladeMat
+    );
+    swordBladeBase.position.set(0, 0.53, 0);
+    swordGroup.add(swordBladeBase);
+
+    const swordRidge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.048, 0.58, 0.046),
+      stoneEdgeMat
+    );
+    swordRidge.position.set(0, 0.52, 0);
+    swordGroup.add(swordRidge);
+
+    const swordTip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.08, 0.22, 4),
+      stoneEdgeMat
+    );
+    swordTip.rotation.y = Math.PI * 0.25;
+    swordTip.scale.set(1.0, 1.0, 0.34);
+    swordTip.position.set(0, 0.94, 0);
+    swordGroup.add(swordTip);
+
+    swordGroup.traverse((c) => {
+      if (c.isMesh) {
+        c.castShadow = true;
+        c.receiveShadow = true;
+      }
+    });
+    swordGroup.visible = false;
+    this.handSocket.add(swordGroup);
+    this._toolModels.stone_sword = swordGroup;
+
     // Tocha medieval com chama estilizada e PointLight quente
     const torchGroup = new THREE.Group();
     torchGroup.rotation.x = Math.PI * 0.48;
@@ -415,13 +484,22 @@ export class Player {
     }
   }
 
-  triggerSwing() {
+  triggerSwing(style = 'chop') {
+    this._swingStyle = style;
+    this._swingDuration = style === 'slash' ? 0.26 : 0.34;
     this._swingTimer = this._swingDuration;
+  }
+
+  triggerEat() {
+    this._eatTimer = this._eatDuration;
   }
 
   updateEquipment(delta, nightFactor = 0) {
     if (this._swingTimer > 0) {
       this._swingTimer = Math.max(0, this._swingTimer - delta);
+    }
+    if (this._eatTimer > 0) {
+      this._eatTimer = Math.max(0, this._eatTimer - delta);
     }
 
     if (this.equippedItemId === 'torch' && this._torchLight) {
@@ -544,6 +622,14 @@ export class Player {
   }
 
   _updateStamina(delta, wantsToSprint) {
+    if (this.infiniteStamina) {
+      this.stamina = this.maxStamina;
+      this.isExhausted = false;
+      this._regenDelayTimer = 0;
+      this.isSprinting = wantsToSprint;
+      return;
+    }
+
     if (wantsToSprint && !this.isExhausted && this.stamina > 0) {
       this.isSprinting = true;
       this.stamina = Math.max(0, this.stamina - this.staminaDrainRate * delta);
@@ -644,6 +730,9 @@ export class Player {
       if (this.equippedItemId === 'torch') {
         targetRightArmX = -0.82;
         targetRightArmZ = -0.14;
+      } else if (this.equippedItemId === 'stone_sword') {
+        targetRightArmX = Math.min(targetRightArmX, -0.35);
+        targetRightArmZ = -0.16;
       } else if (
         this.equippedItemId === 'stone_axe' ||
         this.equippedItemId === 'stone_pickaxe'
@@ -652,12 +741,33 @@ export class Player {
       }
     }
 
-    // Sobreposição responsiva de golpe/coleta no braço direito
+    // Sobreposição responsiva de golpe/corte ou consumo de comida no braço direito
     if (this._swingTimer > 0) {
       const p = 1 - this._swingTimer / this._swingDuration;
       let swingPitch = 0;
       let swingYaw = 0;
-      if (p < 0.28) {
+      let swingRoll = -0.18;
+
+      if (this._swingStyle === 'slash') {
+        // Corte diagonal ágil da espada
+        if (p < 0.22) {
+          const t = p / 0.22;
+          swingPitch = THREE.MathUtils.lerp(-0.35, -1.65, t);
+          swingRoll = THREE.MathUtils.lerp(-0.16, -0.82, t);
+          swingYaw = THREE.MathUtils.lerp(0, -0.38, t);
+        } else if (p < 0.58) {
+          const t = (p - 0.22) / 0.36;
+          const ease = t * t;
+          swingPitch = THREE.MathUtils.lerp(-1.65, -0.45, ease);
+          swingRoll = THREE.MathUtils.lerp(-0.82, 0.52, ease);
+          swingYaw = THREE.MathUtils.lerp(-0.38, 0.42, ease);
+        } else {
+          const t = (p - 0.58) / 0.42;
+          swingPitch = THREE.MathUtils.lerp(-0.45, targetRightArmX, t);
+          swingRoll = THREE.MathUtils.lerp(0.52, targetRightArmZ, t);
+          swingYaw = THREE.MathUtils.lerp(0.42, 0, t);
+        }
+      } else if (p < 0.28) {
         const t = p / 0.28;
         swingPitch = THREE.MathUtils.lerp(-0.25, -2.05, t);
         swingYaw = THREE.MathUtils.lerp(0, -0.26, t);
@@ -675,13 +785,31 @@ export class Player {
       this.rightArmPivot.rotation.x = swingPitch;
       this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(
         this.rightArmPivot.rotation.z,
-        -0.18,
-        0.35
+        swingRoll,
+        0.42
       );
       this.torsoGroup.rotation.y = THREE.MathUtils.lerp(
         this.torsoGroup.rotation.y,
         swingYaw,
         0.45
+      );
+    } else if (this._eatTimer > 0) {
+      const p = 1 - this._eatTimer / this._eatDuration;
+      const nibble = Math.sin(p * Math.PI * 3.0) * 0.14;
+      this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
+        this.rightArmPivot.rotation.x,
+        -1.55 + nibble,
+        0.38
+      );
+      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(
+        this.rightArmPivot.rotation.z,
+        0.45,
+        0.35
+      );
+      this.torsoGroup.rotation.y = THREE.MathUtils.lerp(
+        this.torsoGroup.rotation.y,
+        targetTorsoTwist,
+        animBlend
       );
     } else {
       this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(

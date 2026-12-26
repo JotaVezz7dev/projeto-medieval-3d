@@ -12,6 +12,9 @@ export class InputManager {
     this._interactQueued = false;
     this._primaryQueued = false;
     this._primaryHeld = false;
+    this._rotateQueued = false;
+    this._dismantleQueued = false;
+    this._quickEatQueued = false;
 
     this._lockListeners = [];
     this._debugToggleListeners = [];
@@ -100,6 +103,18 @@ export class InputManager {
         this._interactQueued = true;
       }
 
+      if (event.code === 'KeyQ' && !event.repeat && this.isLocked && !this.isUiBlocked) {
+        this._rotateQueued = true;
+      }
+
+      if (event.code === 'KeyX' && !event.repeat && this.isLocked && !this.isUiBlocked) {
+        this._dismantleQueued = true;
+      }
+
+      if (event.code === 'KeyF' && !event.repeat && this.isLocked && !this.isUiBlocked) {
+        this._quickEatQueued = true;
+      }
+
       if (event.code === 'KeyT' && !event.repeat) {
         this._advanceTimeQueued = true;
       }
@@ -116,10 +131,19 @@ export class InputManager {
     });
 
     window.addEventListener('mousedown', (event) => {
-      if (event.button !== 0) return;
       if (!this.isLocked || this.isUiBlocked) return;
-      this._primaryHeld = true;
-      this._primaryQueued = true;
+      if (event.button === 0) {
+        this._primaryHeld = true;
+        this._primaryQueued = true;
+      } else if (event.button === 2) {
+        this._rotateQueued = true;
+      }
+    });
+
+    window.addEventListener('contextmenu', (event) => {
+      if (this.isLocked) {
+        event.preventDefault();
+      }
     });
 
     window.addEventListener('mouseup', (event) => {
@@ -174,6 +198,9 @@ export class InputManager {
     this._interactQueued = false;
     this._primaryQueued = false;
     this._primaryHeld = false;
+    this._rotateQueued = false;
+    this._dismantleQueued = false;
+    this._quickEatQueued = false;
   }
 
   setUiBlocked(blocked) {
@@ -286,6 +313,36 @@ export class InputManager {
   isPrimaryHeld() {
     if (!this.isLocked || this.isUiBlocked) return false;
     return this._primaryHeld;
+  }
+
+  consumeRotatePress() {
+    if (!this.isLocked || this.isUiBlocked) {
+      this._rotateQueued = false;
+      return false;
+    }
+    const pressed = this._rotateQueued;
+    this._rotateQueued = false;
+    return pressed;
+  }
+
+  consumeDismantlePress() {
+    if (!this.isLocked || this.isUiBlocked) {
+      this._dismantleQueued = false;
+      return false;
+    }
+    const pressed = this._dismantleQueued;
+    this._dismantleQueued = false;
+    return pressed;
+  }
+
+  consumeQuickEatPress() {
+    if (!this.isLocked || this.isUiBlocked) {
+      this._quickEatQueued = false;
+      return false;
+    }
+    const pressed = this._quickEatQueued;
+    this._quickEatQueued = false;
+    return pressed;
   }
 
   consumeAdvanceTimePress(allowUnlocked = false) {

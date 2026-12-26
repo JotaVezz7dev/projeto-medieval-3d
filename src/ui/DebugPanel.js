@@ -9,6 +9,8 @@ export class DebugPanel {
 
     // Callbacks de sobrevivência (Fase 3)
     this.getHarvestedCount = options.getHarvestedCount || (() => 0);
+    this.getStructureCount = options.getStructureCount || (() => 0);
+    this.getEnemyCount = options.getEnemyCount || (() => 0);
     this.onGiveAllResources = options.onGiveAllResources || (() => {});
     this.onGiveAllTools = options.onGiveAllTools || (() => {});
     this.onToggleInstantHarvest = options.onToggleInstantHarvest || (() => {});
@@ -16,13 +18,28 @@ export class DebugPanel {
     this.onClearInventory = options.onClearInventory || (() => {});
     this.onResetFullSave = options.onResetFullSave || (() => {});
 
+    // Callbacks de construção e combate (Fase 4A)
+    this.onToggleGodMode = options.onToggleGodMode || (() => {});
+    this.onToggleInfiniteStamina = options.onToggleInfiniteStamina || (() => {});
+    this.onToggleFreeBuild = options.onToggleFreeBuild || (() => {});
+    this.onToggleDisableEnemySpawn = options.onToggleDisableEnemySpawn || (() => {});
+    this.onToggleCombatDebug = options.onToggleCombatDebug || (() => {});
+    this.onGiveCombatBuildKit = options.onGiveCombatBuildKit || (() => {});
+    this.onSpawnSlime = options.onSpawnSlime || (() => {});
+    this.onSpawnShadow = options.onSpawnShadow || (() => {});
+    this.onClearEnemies = options.onClearEnemies || (() => {});
+    this.onClearStructures = options.onClearStructures || (() => {});
+
     this.isOpen = false;
     this._statsTimer = 0;
     this._lastBladeText = '';
     this._lastCallsText = '';
     this._lastHarvestedText = '';
+    this._lastStructuresText = '';
+    this._lastEnemiesText = '';
     this._isDraggingTime = false;
     this._resetConfirmTimer = null;
+    this._clearStrConfirmTimer = null;
     this._numberFormatter = new Intl.NumberFormat('pt-BR');
 
     this._controls = {};
@@ -65,15 +82,21 @@ export class DebugPanel {
           <span class="dbg-stat-label">Lâminas</span>
           <span id="dbg-stat-blades" class="dbg-stat-value">0</span>
         </div>
-        <div class="dbg-stat-divider" aria-hidden="true"></div>
         <div class="dbg-stat-item">
           <span class="dbg-stat-label">Draw calls</span>
           <span id="dbg-stat-calls" class="dbg-stat-value">0</span>
         </div>
-        <div class="dbg-stat-divider" aria-hidden="true"></div>
         <div class="dbg-stat-item">
           <span class="dbg-stat-label">Coletados</span>
           <span id="dbg-stat-harvested" class="dbg-stat-value">0</span>
+        </div>
+        <div class="dbg-stat-item">
+          <span class="dbg-stat-label">Estruturas</span>
+          <span id="dbg-stat-structures" class="dbg-stat-value">0</span>
+        </div>
+        <div class="dbg-stat-item">
+          <span class="dbg-stat-label">Inimigos</span>
+          <span id="dbg-stat-enemies" class="dbg-stat-value">0</span>
         </div>
       </div>
 
@@ -83,6 +106,9 @@ export class DebugPanel {
         </button>
         <button type="button" class="dbg-tab-btn" role="tab" id="dbg-tab-survival" aria-controls="dbg-panel-survival" aria-selected="false">
           Sobrevivência
+        </button>
+        <button type="button" class="dbg-tab-btn" role="tab" id="dbg-tab-combat" aria-controls="dbg-panel-combat" aria-selected="false">
+          Construção &amp; Combate
         </button>
       </div>
 
@@ -325,9 +351,68 @@ export class DebugPanel {
             </div>
           </section>
         </div>
+
+        <!-- Aba 3: Construção & Combate (Fase 4A) -->
+        <div id="dbg-panel-combat" class="dbg-tabpanel hidden" role="tabpanel" aria-labelledby="dbg-tab-combat">
+          <section class="dbg-section" aria-labelledby="dbg-sec-modes">
+            <h2 id="dbg-sec-modes" class="dbg-section-title">Modos &amp; Depuração</h2>
+
+            <label class="dbg-toggle-row" for="dbg-god-mode">
+              <span class="dbg-label-text">Modo Deus (Vida &amp; Fome Infinitas)</span>
+              <input type="checkbox" id="dbg-god-mode" class="dbg-switch" role="switch" />
+            </label>
+
+            <label class="dbg-toggle-row" for="dbg-inf-stamina">
+              <span class="dbg-label-text">Estamina Infinita</span>
+              <input type="checkbox" id="dbg-inf-stamina" class="dbg-switch" role="switch" />
+            </label>
+
+            <label class="dbg-toggle-row" for="dbg-free-build">
+              <span class="dbg-label-text">Construção Gratuita (sem gastar itens)</span>
+              <input type="checkbox" id="dbg-free-build" class="dbg-switch" role="switch" />
+            </label>
+
+            <label class="dbg-toggle-row" for="dbg-disable-spawn">
+              <span class="dbg-label-text">Desativar Spawn Automático</span>
+              <input type="checkbox" id="dbg-disable-spawn" class="dbg-switch" role="switch" />
+            </label>
+
+            <label class="dbg-toggle-row" for="dbg-combat-debug">
+              <span class="dbg-label-text">Mostrar Hitboxes &amp; Estado da IA</span>
+              <input type="checkbox" id="dbg-combat-debug" class="dbg-switch" role="switch" />
+            </label>
+          </section>
+
+          <section class="dbg-section" aria-labelledby="dbg-sec-kits">
+            <h2 id="dbg-sec-kits" class="dbg-section-title">Kits &amp; Estruturas</h2>
+            <div class="dbg-action-grid">
+              <button type="button" id="dbg-give-kit-btn" class="dbg-action-btn">
+                Dar Espada + Kit Construção
+              </button>
+              <button type="button" id="dbg-clear-structures-btn" class="dbg-action-btn dbg-danger-btn">
+                Limpar Todas Construções
+              </button>
+            </div>
+          </section>
+
+          <section class="dbg-section" aria-labelledby="dbg-sec-enemies">
+            <h2 id="dbg-sec-enemies" class="dbg-section-title">Inimigos</h2>
+            <div class="dbg-action-grid">
+              <button type="button" id="dbg-spawn-slime-btn" class="dbg-action-btn">
+                Spawnar Slime
+              </button>
+              <button type="button" id="dbg-spawn-shadow-btn" class="dbg-action-btn">
+                Spawnar Sombra
+              </button>
+              <button type="button" id="dbg-clear-enemies-btn" class="dbg-action-btn dbg-danger-btn">
+                Limpar Inimigos
+              </button>
+            </div>
+          </section>
+        </div>
       </div>
 
-      <footer class="dbg-footer">
+      <footer id="dbg-world-footer" class="dbg-footer">
         <button type="button" id="dbg-reset-btn" class="dbg-reset-btn">
           Resetar Padrões da Grama
         </button>
@@ -340,14 +425,19 @@ export class DebugPanel {
     this._controls = {
       closeBtn: panel.querySelector('#dbg-close-btn'),
       resetBtn: panel.querySelector('#dbg-reset-btn'),
+      worldFooter: panel.querySelector('#dbg-world-footer'),
       statBlades: panel.querySelector('#dbg-stat-blades'),
       statCalls: panel.querySelector('#dbg-stat-calls'),
       statHarvested: panel.querySelector('#dbg-stat-harvested'),
+      statStructures: panel.querySelector('#dbg-stat-structures'),
+      statEnemies: panel.querySelector('#dbg-stat-enemies'),
 
       tabWorld: panel.querySelector('#dbg-tab-world'),
       tabSurvival: panel.querySelector('#dbg-tab-survival'),
+      tabCombat: panel.querySelector('#dbg-tab-combat'),
       panelWorld: panel.querySelector('#dbg-panel-world'),
       panelSurvival: panel.querySelector('#dbg-panel-survival'),
+      panelCombat: panel.querySelector('#dbg-panel-combat'),
 
       timeOfDay: panel.querySelector('#dbg-time-of-day'),
       valTime: panel.querySelector('#dbg-val-time'),
@@ -383,6 +473,17 @@ export class DebugPanel {
       resourceMarkers: panel.querySelector('#dbg-resource-markers'),
       clearInvBtn: panel.querySelector('#dbg-clear-inv-btn'),
       resetSaveBtn: panel.querySelector('#dbg-reset-save-btn'),
+
+      godMode: panel.querySelector('#dbg-god-mode'),
+      infStamina: panel.querySelector('#dbg-inf-stamina'),
+      freeBuild: panel.querySelector('#dbg-free-build'),
+      disableSpawn: panel.querySelector('#dbg-disable-spawn'),
+      combatDebug: panel.querySelector('#dbg-combat-debug'),
+      giveKitBtn: panel.querySelector('#dbg-give-kit-btn'),
+      clearStructuresBtn: panel.querySelector('#dbg-clear-structures-btn'),
+      spawnSlimeBtn: panel.querySelector('#dbg-spawn-slime-btn'),
+      spawnShadowBtn: panel.querySelector('#dbg-spawn-shadow-btn'),
+      clearEnemiesBtn: panel.querySelector('#dbg-clear-enemies-btn'),
     };
 
     this._bindControlEvents();
@@ -391,10 +492,21 @@ export class DebugPanel {
   _setActiveTab(tab) {
     const c = this._controls;
     const isWorld = tab === 'world';
+    const isSurvival = tab === 'survival';
+    const isCombat = tab === 'combat';
+
     c.tabWorld.setAttribute('aria-selected', isWorld ? 'true' : 'false');
-    c.tabSurvival.setAttribute('aria-selected', isWorld ? 'false' : 'true');
+    c.tabSurvival.setAttribute('aria-selected', isSurvival ? 'true' : 'false');
+    c.tabCombat.setAttribute('aria-selected', isCombat ? 'true' : 'false');
+
     c.panelWorld.classList.toggle('hidden', !isWorld);
-    c.panelSurvival.classList.toggle('hidden', isWorld);
+    c.panelSurvival.classList.toggle('hidden', !isSurvival);
+    c.panelCombat.classList.toggle('hidden', !isCombat);
+
+    // O botão "Resetar Padrões da Grama" aparece apenas na aba Cenário & Grama
+    if (c.worldFooter) {
+      c.worldFooter.classList.toggle('hidden', !isWorld);
+    }
   }
 
   _syncSliderFill(slider, formattedText) {
@@ -415,6 +527,7 @@ export class DebugPanel {
 
     c.tabWorld.addEventListener('click', () => this._setActiveTab('world'));
     c.tabSurvival.addEventListener('click', () => this._setActiveTab('survival'));
+    c.tabCombat.addEventListener('click', () => this._setActiveTab('combat'));
 
     c.timeOfDay.addEventListener('pointerdown', () => {
       this._isDraggingTime = true;
@@ -565,6 +678,65 @@ export class DebugPanel {
       }
     });
 
+    // Eventos da aba Construção & Combate (Fase 4A)
+    c.godMode.addEventListener('change', () => {
+      this.onToggleGodMode(c.godMode.checked);
+    });
+
+    c.infStamina.addEventListener('change', () => {
+      this.onToggleInfiniteStamina(c.infStamina.checked);
+    });
+
+    c.freeBuild.addEventListener('change', () => {
+      this.onToggleFreeBuild(c.freeBuild.checked);
+    });
+
+    c.disableSpawn.addEventListener('change', () => {
+      this.onToggleDisableEnemySpawn(c.disableSpawn.checked);
+    });
+
+    c.combatDebug.addEventListener('change', () => {
+      this.onToggleCombatDebug(c.combatDebug.checked);
+    });
+
+    c.giveKitBtn.addEventListener('click', () => {
+      this.onGiveCombatBuildKit();
+    });
+
+    c.spawnSlimeBtn.addEventListener('click', () => {
+      this.onSpawnSlime();
+      this._refreshStatsNow();
+    });
+
+    c.spawnShadowBtn.addEventListener('click', () => {
+      this.onSpawnShadow();
+      this._refreshStatsNow();
+    });
+
+    c.clearEnemiesBtn.addEventListener('click', () => {
+      this.onClearEnemies();
+      this._refreshStatsNow();
+    });
+
+    c.clearStructuresBtn.addEventListener('click', () => {
+      if (c.clearStructuresBtn.classList.contains('confirming')) {
+        clearTimeout(this._clearStrConfirmTimer);
+        this._clearStrConfirmTimer = null;
+        c.clearStructuresBtn.classList.remove('confirming');
+        c.clearStructuresBtn.textContent = 'Limpar Todas Construções';
+        this.onClearStructures();
+        this._refreshStatsNow();
+      } else {
+        c.clearStructuresBtn.classList.add('confirming');
+        c.clearStructuresBtn.textContent = 'Confirmar Limpeza?';
+        this._clearStrConfirmTimer = setTimeout(() => {
+          c.clearStructuresBtn.classList.remove('confirming');
+          c.clearStructuresBtn.textContent = 'Limpar Todas Construções';
+          this._clearStrConfirmTimer = null;
+        }, 3500);
+      }
+    });
+
     c.resetBtn.addEventListener('click', () => {
       this.grassSystem.resetDefaults();
       this.syncControlsFromSystem();
@@ -682,6 +854,18 @@ export class DebugPanel {
     if (harvestedText !== this._lastHarvestedText) {
       this._lastHarvestedText = harvestedText;
       this._controls.statHarvested.textContent = harvestedText;
+    }
+
+    const structuresText = this._numberFormatter.format(this.getStructureCount());
+    if (structuresText !== this._lastStructuresText) {
+      this._lastStructuresText = structuresText;
+      this._controls.statStructures.textContent = structuresText;
+    }
+
+    const enemiesText = this._numberFormatter.format(this.getEnemyCount());
+    if (enemiesText !== this._lastEnemiesText) {
+      this._lastEnemiesText = enemiesText;
+      this._controls.statEnemies.textContent = enemiesText;
     }
   }
 
